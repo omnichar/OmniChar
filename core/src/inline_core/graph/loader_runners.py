@@ -14,11 +14,12 @@ more than one exists, an arch selector or inference from the wired diffusion mod
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..config import models_dir
+from ..config import models_dir, trained_loras_dir
 from ..errors import ComponentError
 from .primitives import LOAD_DIFFUSION_MODEL, LOAD_LORA, LOAD_TEXT_ENCODER, LOAD_VAE
 from .runners import NodeResult, NodeRunner
@@ -63,6 +64,15 @@ def _resolve_file(category: str, chosen: str) -> Path:
         picked = root / name
         if picked.is_file():
             return picked
+        # A run's own LoRA is staged in the private dir, by bare name only so no path can escape it.
+        if (
+            category == "loras"
+            and os.environ.get("INLINE_TRAINED_LORAS_DIR")
+            and Path(name).name == name
+        ):
+            private = trained_loras_dir() / name
+            if private.is_file():
+                return private
         raise ComponentError(f"Selected file {name!r} not found under models/{category}/.")
     if root.is_dir():
         files = sorted(

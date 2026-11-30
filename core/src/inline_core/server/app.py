@@ -641,9 +641,7 @@ def create_app(
         def core_models() -> dict[str, Any]:
             return {
                 "registryVersion": _version(registry, catalog),
-                "models": [
-                    descriptor_json(d, catalog, reqs) for d in registry.descriptors()
-                ],
+                "models": [descriptor_json(d, catalog, reqs) for d in registry.descriptors()],
             }
 
         def core_status() -> dict[str, Any]:
@@ -838,9 +836,7 @@ def create_app(
                 return Response("Forbidden", status_code=403)
             if not target.is_file():
                 return Response("Not found", status_code=404)
-            return FileResponse(
-                target, filename=target.name, media_type="application/octet-stream"
-            )
+            return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
         @app.get(
             "/media/{media_path:path}",
@@ -898,9 +894,7 @@ def create_app(
                 return Response("Forbidden", status_code=403)
             if not target.is_file():
                 return Response("Not found", status_code=404)
-            return FileResponse(
-                target, filename=target.name, media_type="application/octet-stream"
-            )
+            return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
         @app.get(
             "/download/character/{name}",
@@ -917,9 +911,7 @@ def create_app(
             target = char_library.resolve(basename(name))
             if target is None or not target.is_file():
                 return Response("Not found", status_code=404)
-            return FileResponse(
-                target, filename=target.name, media_type="application/octet-stream"
-            )
+            return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
         @app.get(
             "/character-ref/{name}/{index}",
@@ -968,6 +960,22 @@ def create_app(
                 events.broadcast("events:charactersChanged", {})
                 return JSONResponse({"ok": True, "value": {"file": landed.name}})
             except Exception as error:  # noqa: BLE001 - Result envelope, errors never cross raw
+                return JSONResponse({"ok": False, "error": str(error)})
+
+        @app.post(
+            "/upload/lora",
+            tags=["Assets"],
+            summary="Upload LoRA for a run",
+            response_model=RpcResultOut,
+            openapi_extra={"requestBody": binary_body()},
+        )
+        async def upload_lora(request: Request, name: str | None = None) -> Response:
+            from .lora_upload import LoraUploadError, store_lora
+
+            try:
+                landed = store_lora(await request.body(), basename(name or "lora.safetensors"))
+                return JSONResponse({"ok": True, "value": {"file": landed}})
+            except LoraUploadError as error:
                 return JSONResponse({"ok": False, "error": str(error)})
 
         @app.post(

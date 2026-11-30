@@ -16,13 +16,7 @@ from typing import Any
 
 from . import protocol
 
-#: The captioners the UI offers, first is the default. **Add a new caption model here**: give it a
-#: stable ``id``, a human ``label``, and its Hugging Face ``repo``. BLIP ships inside transformers
-#: (no ``trust_remote_code``) so it is the safe default and survives runtime upgrades. Anything on
-#: the Hub that ``AutoProcessor`` + an image-text-to-text (or remote-code causal-LM) class can load
-#: works too; weights download once into the HF cache on first use. Florence-2 is reachable but its
-#: remote code needs a pinned transformers (see the ``_load`` fallback), so it is not listed here by
-#: default - add it if you have pinned a compatible transformers.
+#: The captioners the UI offers, first is the default; all native to transformers, no remote code.
 CAPTIONERS: list[dict[str, str]] = [
     {
         "id": "blip-large",
@@ -34,7 +28,19 @@ CAPTIONERS: list[dict[str, str]] = [
         "label": "BLIP base (faster, lighter)",
         "repo": "Salesforce/blip-image-captioning-base",
     },
+    {
+        "id": "florence-2-large",
+        "label": "Florence-2 large (detailed)",
+        "repo": "florence-community/Florence-2-large",
+    },
+    {
+        "id": "florence-2-base",
+        "label": "Florence-2 base (detailed, lighter)",
+        "repo": "florence-community/Florence-2-base",
+    },
 ]
+#: How a caption is written: a natural sentence, or the same description as comma-separated tags.
+STYLES = ("sentence", "tags")
 _DEFAULT_MODEL = CAPTIONERS[0]["repo"]
 _TASK = "<DETAILED_CAPTION>"
 
@@ -45,7 +51,7 @@ def available_captioners() -> list[dict[str, str]]:
     return [dict(c) for c in CAPTIONERS]
 
 
-def _resolve_model(manifest: dict[str, Any]) -> str:
+def resolve_model(manifest: dict[str, Any]) -> str:
     """Which captioner to run: the UI's choice (a curated id or a raw HF repo) wins, then the
     ``INLINE_CAPTIONER_MODEL`` override, then the default."""
     chosen = str(manifest.get("model") or "").strip()
@@ -57,14 +63,48 @@ def _resolve_model(manifest: dict[str, Any]) -> str:
     return os.environ.get("INLINE_CAPTIONER_MODEL") or _DEFAULT_MODEL
 
 
+def is_curated(model_id: str) -> bool:
+    return any(c["repo"] == model_id for c in CAPTIONERS)
+
+
+def resolve_style(manifest: dict[str, Any]) -> str:
+    style = str(manifest.get("style") or "sentence")
+    return style if style in STYLES else "sentence"
+
+
+_LEADING_WORDS = ("the image shows ", "the image is ", "this image shows ", "in this image, ")
+_ARTICLES = ("a ", "an ", "the ")
+
+
+def to_tags(caption: str) -> str:
+    """A sentence caption as comma tags: one tag per clause, framing words and articles dropped."""
+    import re
+
+    text = caption.strip().rstrip(".").lower()
+    for lead in _LEADING_WORDS:
+        if text.startswith(lead):
+            text = text[len(lead) :]
+    tags: list[str] = []
+    for part in re.split(r"[.,;]| and | with | wearing | in front of | while ", text):
+        tag = part.strip()
+        for article in _ARTICLES:
+            if tag.startswith(article):
+                tag = tag[len(article) :]
+        if tag and tag not in tags:
+            tags.append(tag)
+    return ", ".join(tags)
+
+
 def _load(model_id: str, token: Any = None) -> tuple[Any, Any, Any]:
+    # A raw repo id may still need its own code; a curated one never runs code from the Hub.
+    remote = not is_curated(model_id)
     import torch
     import transformers
     from transformers import AutoModelForCausalLM, AutoProcessor
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.float16 if device == "cuda" else torch.float32
-    kwargs: dict[str, Any] = {"torch_dtype": dtype, "trust_remote_code": True, "token": token}
+    kwargs: dict[str, Any] = {"torch_dtype": dtype, "trust_remote_code": remote, "token": token}
     # The in-transformers captioners (BLIP et al): `AutoModelForVision2Seq` was renamed
     # `AutoModelForImageTextToText` in transformers 5, so resolve whichever this build has.
     image_text = getattr(transformers, "AutoModelForImageTextToText", None) or getattr(
@@ -79,7 +119,7 @@ def _load(model_id: str, token: Any = None) -> tuple[Any, Any, Any]:
         model = AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
     model = model.to(device)
     model.eval()
-    processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True, token=token)
+    processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=remote, token=token)
     return model, processor, device
 
 
@@ -156,7 +196,8 @@ def main() -> int:
     if not items:
         return 0
 
-    model_id = _resolve_model(manifest)
+    model_id = resolve_model(manifest)
+    style = resolve_style(manifest)
     try:
         model, processor, device = _load_with_fallback(model_id)
     except Exception as exc:  # noqa: BLE001 - a missing captioner degrades to no captions
@@ -169,7 +210,8 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001 - one bad image shouldn't sink the batch
             protocol.error(f"Caption failed for {item.get('id')}: {exc}")
             continue
-        protocol.emit({"id": item["id"], "caption": caption})
+        text = to_tags(caption) if style == "tags" else caption
+        protocol.emit({"id": item["id"], "caption": text})
     return 0
 
 

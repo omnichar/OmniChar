@@ -23,6 +23,7 @@ import { Modal } from '../../components/Modal'
 import { useBoardActions } from '../Moodboard/nodes/boardActions'
 import { useTrainingStore } from '../../store/trainingStore'
 import { XIcon } from '../Moodboard/nodes/NodeBadge'
+import { ARCHS } from './trainingArchs'
 
 const DEFAULTS: TrainingHyperparams = {
   arch: 'z-image',
@@ -114,18 +115,6 @@ const SCOPES: { value: TrainingLoraScope; label: string }[] = [
 function quantsFor(arch: TrainingArch): { value: TrainingBaseQuant; label: string }[] {
   return arch === 'moss-image' ? MOSS_QUANTS : QUANTS
 }
-
-const ARCHS: { value: TrainingArch; label: string }[] = [
-  { value: 'z-image', label: 'Z-Image' },
-  { value: 'krea2', label: 'Krea 2' },
-  { value: 'flux1', label: 'FLUX.1' },
-  { value: 'flux2', label: 'FLUX.2' },
-  { value: 'minimax-h3', label: 'MiniMax H3 (video)' },
-  // "(video)" like H3, not "(video + audio)": the model generates a soundtrack, but training only
-  // adapts the video branch, and this label sits in the Trainer.
-  { value: 'ltx-2-5', label: 'LTX-2.5 (video)' },
-  { value: 'moss-image', label: 'MOSS-Image' },
-]
 
 function NumberField({
   label,

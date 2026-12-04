@@ -1,6 +1,12 @@
 /** Adding training data: where it comes from, what kind of LoRA it is, and what is in it so far. */
 import { useEffect, useState } from 'react'
-import type { Asset, DatasetRepoPreview, StagedDatasetItem, TrainingMode } from '@shared/types'
+import type {
+  Asset,
+  CaptionStyle,
+  DatasetRepoPreview,
+  StagedDatasetItem,
+  TrainingMode,
+} from '@shared/types'
 import { Modal } from '../../components/Modal'
 import { useTrainingStore } from '../../store/trainingStore'
 import { StagedRows } from './StagedRows'
@@ -52,6 +58,7 @@ export function AddDataDialog({
   // Rows a source produced. They exist as assets but as no dataset row until Import.
   const [staged, setStaged] = useState<StagedDatasetItem[]>([])
   const [captioner, setCaptioner] = useState('')
+  const [captionStyle, setCaptionStyle] = useState<CaptionStyle>('sentence')
   // What the dataset held when the dialog opened, to tell an edit from a no-op.
   const [original, setOriginal] = useState('')
 
@@ -119,6 +126,7 @@ export function AddDataDialog({
     const written = await captionAssets(
       uncaptioned.map((r) => r.assetId),
       captioner || undefined,
+      captionStyle,
     )
     setStaged((rows) =>
       rows.map((r) => (written[r.assetId] ? { ...r, caption: written[r.assetId] } : r)),
@@ -320,6 +328,16 @@ export function AddDataDialog({
                   {c.label}
                 </option>
               ))}
+            </select>
+            <select
+              value={captionStyle}
+              onChange={(e) => setCaptionStyle(e.target.value as CaptionStyle)}
+              aria-label="Caption style"
+              title="Tags suit bases trained on tag lists; sentences suit everything else"
+              className="rounded-md border border-border bg-black/30 px-1.5 py-0.5 text-[11px] text-zinc-200 outline-none focus:border-zinc-500"
+            >
+              <option value="sentence">Sentence</option>
+              <option value="tags">Tags</option>
             </select>
             <button
               onClick={() => void caption()}

@@ -6,6 +6,7 @@
  */
 import { create } from 'zustand'
 import type {
+  CaptionStyle,
   SystemStatsEvent,
   CaptionerModel,
   DatasetRepoPreview,
@@ -88,13 +89,22 @@ interface TrainingState {
   /** Upload picked files and pair them, without touching any dataset. */
   stageFiles: (files: File[]) => Promise<StagedDatasetItem[] | null>
   /** Caption staged assets directly; returns asset id -> caption. */
-  captionAssets: (assetIds: string[], model?: string) => Promise<Record<string, string>>
+  captionAssets: (
+    assetIds: string[],
+    model?: string,
+    style?: CaptionStyle,
+  ) => Promise<Record<string, string>>
   stageFromPath: (path: string) => Promise<StagedDatasetItem[] | null>
   /** The same for a Hugging Face dataset, downloading it first. */
   stageFromRepo: (repo: string) => Promise<StagedDatasetItem[] | null>
   /** Accept staged rows into a dataset. */
   commitStaged: (datasetId: string, rows: StagedDatasetItem[]) => Promise<void>
-  autoCaption: (datasetId: string, overwrite: boolean, model?: string) => Promise<void>
+  autoCaption: (
+    datasetId: string,
+    overwrite: boolean,
+    model?: string,
+    style?: CaptionStyle,
+  ) => Promise<void>
   /** The caption models Core offers; loaded once, lazily. */
   loadCaptioners: () => Promise<void>
   loadRuns: () => Promise<void>
@@ -264,10 +274,10 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     return res.value
   },
 
-  captionAssets: async (assetIds, model) => {
+  captionAssets: async (assetIds, model, style) => {
     set({ captioning: true, error: null })
     try {
-      const res = await studio().training.captionAssets(assetIds, model)
+      const res = await studio().training.captionAssets(assetIds, model, style)
       if (!res.ok) {
         set({ error: res.error })
         return {}
@@ -327,10 +337,10 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     await get().loadDatasets()
   },
 
-  autoCaption: async (datasetId, overwrite, model) => {
+  autoCaption: async (datasetId, overwrite, model, style) => {
     set({ captioning: true, error: null })
     try {
-      const res = await studio().training.autoCaption(datasetId, overwrite, model)
+      const res = await studio().training.autoCaption(datasetId, overwrite, model, style)
       if (res.ok) set((s) => ({ itemsByDataset: { ...s.itemsByDataset, [datasetId]: res.value } }))
       else set({ error: res.error })
     } catch (e) {

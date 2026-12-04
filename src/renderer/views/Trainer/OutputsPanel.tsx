@@ -8,7 +8,14 @@
 import { useEffect, useState } from 'react'
 import type { TrainingRun, TrainingSnapshot } from '@shared/types'
 import { useTrainingStore } from '../../store/trainingStore'
-import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, PlayIcon } from '../../components/icons'
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  EyeIcon,
+  PlayIcon,
+} from '../../components/icons'
+import { ReviewDialog } from './ReviewDialog'
 
 function when(ms: number): string {
   const d = new Date(ms)
@@ -99,7 +106,7 @@ function RunCard({
       </button>
       {note && <span className="text-[10px] text-amber-400/80">{note}</span>}
       {/* Below the name, as it was: the run's own file is not something to go looking for. */}
-      <div className="flex gap-2 pt-0.5">{action}</div>
+      <div className="flex flex-wrap gap-2 pt-0.5">{action}</div>
       {open && children}
     </div>
   )
@@ -112,10 +119,33 @@ function DownloadLora({ run }: { run: TrainingRun }): React.JSX.Element {
       href={`${window.location.origin}/download/lora/${run.id}`}
       download={loraName(run)}
       title={`Download ${loraName(run)}`}
-      className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-emerald-300 hover:bg-panel"
+      className="flex items-center gap-1 whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[10px] text-emerald-300 hover:bg-panel"
     >
       <DownloadIcon className="h-3 w-3" /> Download .safetensors
     </a>
+  )
+}
+
+/** Opens the checkpoint review, which renders each saved LoRA on the same prompts and seed. */
+function ReviewButton({ run }: { run: TrainingRun }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const video = run.hyperparams.arch === 'minimax-h3' || run.hyperparams.arch === 'ltx-2-5'
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        disabled={video}
+        title={
+          video
+            ? 'Review renders stills, so video LoRAs are not covered yet'
+            : 'Render every checkpoint on the same prompts and compare'
+        }
+        className="flex items-center gap-1 whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[10px] text-zinc-200 hover:bg-panel disabled:opacity-40"
+      >
+        <EyeIcon className="h-3 w-3" /> Review checkpoints
+      </button>
+      {open && <ReviewDialog run={run} onClose={() => setOpen(false)} />}
+    </>
   )
 }
 
@@ -192,6 +222,14 @@ function SnapshotRows({ run }: { run: TrainingRun }): React.JSX.Element | null {
 
 export function OutputsPanel(): React.JSX.Element {
   const runs = useTrainingStore((s) => s.runs)
+  const loadRuns = useTrainingStore((s) => s.loadRuns)
+  const loadDatasets = useTrainingStore((s) => s.loadDatasets)
+
+  // Opened from the side rail with no Trainer node on the canvas, so nothing else has loaded runs.
+  useEffect(() => {
+    void loadRuns()
+    void loadDatasets()
+  }, [loadRuns, loadDatasets])
   const done = runs.filter((r) => r.status === 'done' && r.outputLoraPath)
   const resumable = runs.filter((r) => r.status === 'interrupted' || r.status === 'failed')
 
@@ -215,7 +253,12 @@ export function OutputsPanel(): React.JSX.Element {
               run={r}
               title={loraName(r)}
               subtitle={`rank ${r.hyperparams.rank} · ${r.totalSteps} steps · ${r.hyperparams.resolution}px · ${when(r.updatedAt)}`}
-              action={<DownloadLora run={r} />}
+              action={
+                <>
+                  <DownloadLora run={r} />
+                  <ReviewButton run={r} />
+                </>
+              }
             >
               <SnapshotRows run={r} />
             </RunCard>

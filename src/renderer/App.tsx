@@ -8,6 +8,7 @@ import { subscribeModelChanges } from './store/modelsTreeStore'
 import { subscribeCharacterChanges } from './store/characterStore'
 import { subscribeModelRegistry } from './store/modelRegistryStore'
 import { subscribeTrainingEvents } from './store/trainingStore'
+import { subscribeReviewEvents } from './store/reviewStore'
 import { subscribeLogEvents } from './store/logStore'
 import { subscribeTuningEvents } from './store/tuningStore'
 import { ProjectLauncher } from './views/ProjectLauncher/ProjectLauncher'
@@ -38,6 +39,7 @@ export function App(): React.JSX.Element {
   useEffect(() => subscribeGenerationEvents(), [])
   useEffect(() => subscribeActivityEvents(), [])
   useEffect(() => subscribeTrainingEvents(), [])
+  useEffect(() => subscribeReviewEvents(), [])
   useEffect(() => subscribeLogEvents(), [])
   useEffect(() => subscribeTuningEvents(), [])
   useEffect(() => subscribeModelChanges(), [])

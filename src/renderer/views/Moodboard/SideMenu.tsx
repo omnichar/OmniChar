@@ -10,14 +10,16 @@ import {
   ChevronRightIcon,
   DatasetIcon,
   ImageIcon,
+  LoraOutputIcon,
   ModelsIcon,
   SparklesIcon,
   WorkflowIcon,
 } from '../../components/icons'
 import { ModelsPanel } from '../Models/ModelsPanel'
 import { DatasetsPanel } from '../Trainer/DatasetsPanel'
+import { OutputsPanel } from '../Trainer/OutputsPanel'
 
-type Tab = 'assets' | 'outputs' | 'models' | 'datasets'
+type Tab = 'assets' | 'outputs' | 'models' | 'datasets' | 'trained'
 
 const TABS: { key: Tab; label: string; Icon: (p: { className?: string }) => React.JSX.Element }[] =
   [
@@ -25,6 +27,7 @@ const TABS: { key: Tab; label: string; Icon: (p: { className?: string }) => Reac
     { key: 'outputs', label: 'Outputs', Icon: SparklesIcon },
     { key: 'models', label: 'Models', Icon: ModelsIcon },
     { key: 'datasets', label: 'Datasets', Icon: DatasetIcon },
+    { key: 'trained', label: 'Trained', Icon: LoraOutputIcon },
   ]
 
 /** Opens the published workflow catalogue. Not a tab: it is a dialog, not another rail panel, so
@@ -59,7 +62,8 @@ export function SideMenu(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('assets')
   // Start collapsed to the icon rail: the canvas gets the full width by default.
   const [open, setOpen] = useState(false)
-  const [width, setWidth] = useState(256)
+  // Wide enough for five tabs with the active one labelled, beside Workflows and collapse.
+  const [width, setWidth] = useState(288)
 
   // Drag the right separator to resize the expanded panel. Listeners live on the
   // window so the drag keeps tracking even when the cursor outruns the handle.
@@ -129,7 +133,7 @@ export function SideMenu(): React.JSX.Element {
       <div className="flex items-center gap-1 border-b border-border px-1.5 py-1.5">
         {/* Segmented tab control: the active tab shows its label, the rest stay icon-only so
             the row never outgrows the panel and the collapse control is always reachable. */}
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 rounded-lg bg-black/20 p-0.5">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden rounded-lg bg-black/20 p-0.5">
           {TABS.map((t) => {
             const active = tab === t.key
             return (
@@ -138,9 +142,9 @@ export function SideMenu(): React.JSX.Element {
                 onClick={() => setTab(t.key)}
                 title={t.label}
                 aria-pressed={active}
-                className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-xs font-medium transition-colors ${
                   active
-                    ? 'bg-accent text-panel shadow-sm'
+                    ? 'min-w-0 bg-accent text-panel shadow-sm'
                     : 'text-zinc-400 hover:bg-panel hover:text-zinc-200'
                 }`}
               >
@@ -167,6 +171,7 @@ export function SideMenu(): React.JSX.Element {
         {tab === 'outputs' && <OutputsTab />}
         {tab === 'models' && <ModelsPanel />}
         {tab === 'datasets' && <DatasetsPanel />}
+        {tab === 'trained' && <OutputsPanel />}
       </div>
 
       {/* Drag separator on the right edge to resize the panel. */}

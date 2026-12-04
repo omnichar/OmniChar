@@ -23,9 +23,24 @@ Five nodes, wired left to right:
 
 ## Datasets and outputs
 
-The sidebar has two tabs. **Datasets** is where you create a dataset, give it a trigger word, add images (drag and drop from your file manager works), and edit captions. **Outputs** lists what training has produced: finished LoRAs with their rank, step count, and resolution, plus any run that stopped early, each with a Resume button.
+The sidebar has two training tabs. **Datasets** is where you create a dataset, give it a trigger word, add images (drag and drop from your file manager works), and edit captions. Auto-caption runs BLIP or Florence-2 locally and writes either a sentence or comma tags; the trigger word is not written into the caption, because it is prepended at training time. **Trained** lists what training has produced: finished LoRAs with their rank, step count, and resolution, their mid-run snapshots, plus any run that stopped early, each with a Resume button. (The sidebar's **Outputs** tab is the generation gallery, not training.)
 
 For a worked example, see [`inlineresearch/skin-lora-krea-2-raw`](https://huggingface.co/inlineresearch/skin-lora-krea-2-raw) - a photorealistic skin LoRA trained here on the Krea 2 RAW base from the 26 image and caption pairs published as [`inlineresearch/krea2-skin-lora`](https://huggingface.co/datasets/inlineresearch/krea2-skin-lora).
+
+## Checkpoint review
+
+A finished run's card on the **Trained** tab has a **Review checkpoints** button. It renders every saved checkpoint (each snapshot, plus the final LoRA) on the same prompts and seed, so the only difference between columns is how far the LoRA trained, and lays them out as a grid: prompts down the side, checkpoints across the top.
+
+- **Snapshots are what it reviews.** Turn on _Keep a LoRA at every checkpoint_ before training; a run without them has only its final LoRA to show.
+- **Prompts.** Up to three, defaulting to the trigger word plus a close-up, a full-body and an outdoor shot. The seed is fixed (42 unless changed), so a column is reproducible.
+- **Identity match.** Each still is scored with the same face encoder the character tools use. Pick a character from your library to score against it; otherwise the dataset's own photos are the reference, which needs at least a handful of images with a detectable face. A style or object LoRA has no face to measure, so its columns read "not measured" rather than a low number.
+- **Recommended.** The column with the highest mean match is marked, but only when every column was measured. A later checkpoint is not always better: a LoRA that has started copying its training poses can lose match on a prompt it never saw.
+- **Use this checkpoint** copies that snapshot into `models/loras/`, where a Load LoRA node can pick it. The final LoRA is already there.
+- **Which base renders it.** Krea 2 is reviewed on Turbo (RAW only if Turbo is not installed), FLUX.2 on the distilled klein of the trained size (the base if that is missing), Z-Image on Turbo, FLUX.1 on dev and MOSS-Image on its SFT build. The review renders at the run's training resolution, clamped to 512-1024.
+- **Cost.** The base reloads once per checkpoint, because each LoRA is fused into it. Past 24 renders the dialog asks you to confirm. Training and a review never share the GPU: each refuses to start while the other is running.
+- **Not covered yet:** MiniMax H3 and LTX-2.5, whose LoRAs need clips to judge.
+
+The grid and its scores are saved beside the renders, in the run's `review/` folder, so reopening the dialog shows the last review without rendering again.
 
 ## Stop and resume
 
@@ -367,7 +382,7 @@ cost is the prompt encoder, reloaded on every render.
 Three settings shape what the adapter learns rather than what it costs:
 
 - **LoRA scope.** _Full_ adapts the attention and feed-forward layers, which is stronger on short style runs. _Attention only_ is the Krea 2 authors' advice for long runs, where adapting everything starts to cost prompt adherence.
-- **Caption dropout** (default 0.05) trains a fraction of steps against an empty caption, so the LoRA still holds when a prompt does not repeat the trigger word verbatim.
+- **Caption dropout** (default 0; 0.05 is a sensible start) trains a fraction of steps against an empty caption, so the LoRA still holds when a prompt does not repeat the trigger word verbatim.
 - **Flip images** mirrors every image, doubling a small dataset. Both orientations are encoded from pixels rather than by flipping cached latents, so the mirrored copy is exact. Leave it off for anything with text or a deliberate asymmetry.
 
 ## Base precision

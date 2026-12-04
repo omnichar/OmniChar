@@ -665,8 +665,9 @@ def create_app(
         activity.set_canceller("core", manager.cancel)
         core_generation = CoreGeneration(studio_store, manager, events, registry, activity)
         fal_generation = FalGeneration(studio_store, events, activity)
+        # The broadcasting rescan, so a finished LoRA or an exported snapshot reaches open pickers.
         training_service = Training(
-            studio_store, events, on_output=catalog.rescan, activity=activity
+            studio_store, events, on_output=rescan_models, activity=activity
         )
         activity.set_canceller("fal", fal_generation.cancel_run)
         activity.set_canceller("training", training_service.cancel)
@@ -707,6 +708,7 @@ def create_app(
         # Both node families need the model runtime. A hosted-only install has no torch and still
         # serves every fal node, so they are skipped rather than taking the whole server down.
         tuning_service: Any = None
+        review_service: Any = None
         try:
             from ..models.character import register_finetune_node, set_training_bridge
             from ..models.training import register_training_nodes
@@ -728,6 +730,22 @@ def create_app(
             )
             activity.set_canceller("tuning", tuning_service.cancel)
             set_training_bridge(training_bridge)
+            from ..studio.checkpoint_review import CheckpointReview, dataset_face_scorer
+            from ..studio.review_render import review_renderer
+
+            def score_against_character(path: Path, name: str) -> float | None:
+                scored = Characters(store=None, events=None).score_take(path, name)
+                value = scored.get("score") if scored else None
+                return float(value) if value is not None else None
+
+            review_service = CheckpointReview(
+                events,
+                training_service,
+                review_renderer(tuning_store, policy),
+                score_against_character,
+                dataset_face_scorer,
+            )
+            training_service.set_gpu_guard(review_service.busy)
         # Rescan on change, so a new character reaches the node's dropdown without a restart.
         characters_service = Characters(studio_store, events, on_change=catalog.rescan)
         core_generation.set_characters(characters_service)
@@ -793,6 +811,7 @@ def create_app(
             fal_generation=fal_generation,
             timeline=Timeline(studio_store, events),
             training=training_service,
+            review=review_service,
             characters=characters_service,
             activity=activity,
             # Explicit model downloads write into models/; rescan so new files bump the registry.
@@ -816,6 +835,43 @@ def create_app(
                 events=events,
             ),
         )
+
+        @app.get(
+            "/download/resume/{run_id}/{name}",
+            tags=["Media & downloads"],
+            summary="Download resume state",
+            response_class=FileResponse,
+            responses=file_responses(),
+        )
+        async def download_resume(run_id: str, name: str) -> Response:
+            from ..studio.resume_stage import ResumeStageError, checkpoint_file
+
+            try:
+                root = (studio_store.folder() / "training_runs").resolve()
+                target = checkpoint_file(root / run_id / "checkpoints", name).resolve()
+            except (RuntimeError, ResumeStageError):
+                return Response("Not found", status_code=404)
+            if target.parent.parent.parent != root:  # no traversal out of training_runs
+                return Response("Forbidden", status_code=403)
+            if not target.is_file():
+                return Response("Not found", status_code=404)
+            return FileResponse(target, filename=name, media_type="application/octet-stream")
+
+        @app.post(
+            "/upload/resume/{stage_id}/{name}",
+            tags=["Assets"],
+            summary="Stage resume state",
+            response_model=RpcResultOut,
+            openapi_extra={"requestBody": binary_body()},
+        )
+        async def upload_resume(request: Request, stage_id: str, name: str) -> Response:
+            from ..studio.resume_stage import ResumeStageError, write_staged
+
+            try:
+                size = await write_staged(studio_store.folder(), stage_id, name, request.stream())
+                return JSONResponse({"ok": True, "value": {"bytes": size}})
+            except (RuntimeError, ResumeStageError) as error:
+                return JSONResponse({"ok": False, "error": str(error)})
 
         @app.get(
             "/download/snapshot/{run_id}/{step}",

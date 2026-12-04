@@ -35,6 +35,8 @@ from ..training.dataset import (
 from . import training_store as ts
 from .activity import ActivityRun
 from .dataset_import import folder_captions, pair_captions, read_metadata, walk_files
+from .resume_stage import apply_stage
+from .training_live import LiveRun
 
 _CAPTION_EXT = ".txt"
 
@@ -104,6 +106,18 @@ class Training:
         #: Whether each admitted run is a resume, kept because it is decided before the wait.
         self._resume_flags: dict[str, bool] = {}
         self._cancelled: set[str] = set()
+        #: Whether a checkpoint review holds the card, so start can refuse rather than contend.
+        self._gpu_guard: Any = None
+        #: Recent losses and this session's start, per run, for the summary a finished run keeps.
+        self._losses: dict[str, list[float]] = {}
+        self._started: dict[str, float] = {}
+        self._live: dict[str, LiveRun] = {}
+
+    def set_gpu_guard(self, guard: Any) -> None:
+        self._gpu_guard = guard
+
+    def busy(self) -> bool:
+        return bool(self._active or self._queue)
 
     def _conn(self) -> Any:
         return self._store.conn()
@@ -313,7 +327,41 @@ class Training:
     def list_runs(self) -> list[dict[str, Any]]:
         conn = self._conn()
         self._reconcile_orphans(conn)
-        return ts.list_runs(conn)
+        return [self._with_summary(run) for run in ts.list_runs(conn)]
+
+    def _with_summary(self, run: dict[str, Any]) -> dict[str, Any]:
+        """The run row plus what its finish recorded beside it, without a schema change."""
+        summary = self._read_summary(run["id"])
+        return {
+            **run,
+            "finalLoss": summary.get("finalLoss"),
+            "trainedMs": summary.get("trainedMs"),
+        }
+
+    def _read_summary(self, run_id: str) -> dict[str, Any]:
+        path = self._run_dir(run_id) / "summary.json"
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _write_summary(self, run_id: str) -> None:
+        losses = self._losses.pop(run_id, [])
+        started = self._started.pop(run_id, None)
+        summary = self._read_summary(run_id)
+        if losses:
+            summary["finalLoss"] = round(sum(losses) / len(losses), 4)
+        if started is not None:
+            # A resumed run adds its session to the time already recorded.
+            elapsed = int((time.monotonic() - started) * 1000)
+            summary["trainedMs"] = int(summary.get("trainedMs") or 0) + elapsed
+        try:
+            folder = self._run_dir(run_id)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "summary.json").write_text(json.dumps(summary))
+        except OSError as error:
+            logger.warning("Could not record the summary of %s: %s", run_id, error)
 
     def _reconcile_orphans(self, conn: Any) -> None:
         """Flip runs left mid-flight by a crash/restart to `interrupted`.
@@ -333,7 +381,16 @@ class Training:
                 )
 
     def status(self, run_id: str) -> dict[str, Any]:
-        return ts.get_run(self._conn(), run_id)
+        return self._with_summary(ts.get_run(self._conn(), run_id))
+
+    def live(self, run_id: str) -> dict[str, Any]:
+        """Status plus the loss curve and log tail this server has seen for the run."""
+        live = self._live.get(run_id)
+        return {**self.status(run_id), **(live.view() if live else LiveRun().view())}
+
+    def _log(self, run_id: str, line: str) -> None:
+        self._live.setdefault(run_id, LiveRun()).on_log(line)
+        self._events.broadcast("events:trainingLog", {"runId": run_id, "line": line})
 
     @contextmanager
     def _run_conn(self, run_id: str) -> Iterator[Any]:
@@ -403,7 +460,8 @@ class Training:
         return available_captioners()
 
     async def auto_caption(
-        self, dataset_id: str, overwrite: bool, model: str | None = None
+        self, dataset_id: str, overwrite: bool, model: str | None = None,
+        style: str | None = None,
     ) -> list[dict[str, Any]]:
         """Caption items with the local VLM (a subprocess, so torch never imports server-side)."""
         conn, folder = self._conn(), self._store.folder()
@@ -426,7 +484,7 @@ class Training:
         # landed after it finished - no progress. The manifest is small, so writing before reading
         # can't deadlock.
         assert proc.stdin is not None and proc.stdout is not None
-        proc.stdin.write(json.dumps({"items": targets, "model": model}).encode())
+        proc.stdin.write(json.dumps({"items": targets, "model": model, "style": style}).encode())
         await proc.stdin.drain()
         proc.stdin.close()
 
@@ -443,7 +501,7 @@ class Training:
         return ts.list_items(conn, dataset_id)
 
     async def caption_assets(
-        self, asset_ids: list[str], model: str | None = None
+        self, asset_ids: list[str], model: str | None = None, style: str | None = None
     ) -> dict[str, str]:
         """Caption assets directly, returning asset id -> caption.
 
@@ -463,7 +521,7 @@ class Training:
             stderr=asyncio.subprocess.STDOUT,
         )
         assert proc.stdin is not None and proc.stdout is not None
-        proc.stdin.write(json.dumps({"items": targets, "model": model}).encode())
+        proc.stdin.write(json.dumps({"items": targets, "model": model, "style": style}).encode())
         await proc.stdin.drain()
         proc.stdin.close()
 
@@ -516,6 +574,8 @@ class Training:
     # --- training run ---------------------------------------------------------------------------
 
     def start(self, dataset_id: str, hyperparams: dict[str, Any]) -> dict[str, Any]:
+        if self._gpu_guard is not None and self._gpu_guard():
+            raise RuntimeError("A checkpoint review is using the GPU. Start once it finishes.")
         dataset = ts.get_dataset(self._conn(), dataset_id)
         run = ts.create_run(self._conn(), dataset_id, dataset["name"], hyperparams)
         self._pin(run["id"], run["name"])
@@ -526,6 +586,8 @@ class Training:
         run = ts.get_run(self._conn(), run_id)
         if run["status"] not in ("interrupted", "failed"):
             raise RuntimeError("Only an interrupted run can be resumed.")
+        if self._gpu_guard is not None and self._gpu_guard():
+            raise RuntimeError("A checkpoint review is using the GPU. Resume once it finishes.")
         self._pin(run_id, run["name"])
         self._admit(run_id, resume=True)
         return ts.get_run(self._conn(), run_id)
@@ -601,6 +663,56 @@ class Training:
         folder = ref.folder if ref is not None else self._store.folder()
         return Path(folder) / "training_runs" / run_id
 
+    # --- checkpoint review reads ---------------------------------------------------------------
+
+    def run_dir(self, run_id: str) -> Path:
+        return self._run_dir(run_id)
+
+    def relativize(self, path: str) -> str:
+        return self._relativize(path)
+
+    def dataset_of(self, run_id: str) -> dict[str, Any]:
+        run = ts.get_run(self._conn(), run_id)
+        return ts.get_dataset(self._conn(), run["datasetId"])
+
+    def dataset_images(self, dataset_id: str) -> list[Path]:
+        folder = self._store.folder()
+        out: list[Path] = []
+        for item in ts.list_items(self._conn(), dataset_id):
+            try:
+                path = folder / self._asset_path(item["assetId"])
+            except ValueError:
+                continue
+            if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
+                out.append(path)
+        return out
+
+    def snapshot_files(self, run_id: str) -> list[tuple[int, Path]]:
+        folder = self._run_dir(run_id) / "snapshots"
+        if not folder.is_dir():
+            return []
+        out: list[tuple[int, Path]] = []
+        for file in folder.glob("step-*.safetensors"):
+            digits = file.stem.removeprefix("step-")
+            if digits.isdigit():
+                out.append((int(digits), file))
+        return sorted(out)
+
+    def final_lora(self, run_id: str) -> tuple[int, Path] | None:
+        run = ts.get_run(self._conn(), run_id)
+        rel = run.get("outputLoraPath")
+        if not rel:
+            return None
+        path = models_dir() / str(rel)
+        steps = int(run.get("totalSteps") or run["hyperparams"].get("steps") or 0)
+        return (steps, path) if path.is_file() else None
+
+    @staticmethod
+    def character_exists(name: str) -> bool:
+        from ..characters import library
+
+        return library.resolve(name) is not None
+
     def snapshots(self, run_id: str) -> list[dict[str, Any]]:
         """Every mid-run LoRA this run has written, oldest first.
 
@@ -672,6 +784,7 @@ class Training:
             return
 
         self._persist(run_id, {"status": "training", "progressStatus": "starting"})
+        self._started[run_id] = time.monotonic()
         proc = await self._spawn(run_id, manifest_path)
         self._active[run_id] = proc
         saw_done = False
@@ -696,7 +809,7 @@ class Training:
                 # Not protocol JSON - the trainer's own stdout/stderr (loader bars, warnings,
                 # tracebacks). Surfaced as log lines so the Trainer node can show them live.
                 if line:
-                    self._events.broadcast("events:trainingLog", {"runId": run_id, "line": line})
+                    self._log(run_id, line)
                 continue
             kind = msg.get("type")
             if kind == "progress":
@@ -707,9 +820,7 @@ class Training:
                 entry = _progress_log_line(msg, last_status)
                 if entry is not None:
                     last_status = str(msg.get("status") or "")
-                    self._events.broadcast(
-                        "events:trainingLog", {"runId": run_id, "line": entry}
-                    )
+                    self._log(run_id, entry)
             elif kind == "sample" and msg.get("path"):
                 # /media serves project-relative paths, so relativize the trainer's absolute one.
                 self._events.broadcast(
@@ -726,9 +837,7 @@ class Training:
                 self._on_snapshot(run_id, msg)
             elif kind == "error" and msg.get("message"):
                 # A trainer-side failure: keep it in the run's log so the node shows why it died.
-                self._events.broadcast(
-                    "events:trainingLog", {"runId": run_id, "line": f"error: {msg['message']}"}
-                )
+                self._log(run_id, f"error: {msg['message']}")
             elif kind == "done":
                 saw_done = True
         return saw_done
@@ -772,13 +881,19 @@ class Training:
         event: dict[str, Any] = {
             "runId": run_id, "fraction": fraction, "step": step, "totalSteps": total or 0,
         }
+        loss = msg.get("loss") if isinstance(msg.get("loss"), int | float) else None
+        vram = msg.get("vram") if isinstance(msg.get("vram"), int | float) else None
+        self._live.setdefault(run_id, LiveRun()).on_progress(step, loss, vram)
         if isinstance(msg.get("loss"), int | float):
             event["loss"] = float(msg["loss"])
+            # The mean of the last 50 steps: one step's loss is too noisy to stand for the run.
+            self._losses[run_id] = [*self._losses.get(run_id, [])[-49:], float(msg["loss"])]
         if status:
             event["status"] = status
         self._events.broadcast("events:trainingProgress", event)
 
     def _finish(self, run_id: str, code: int, saw_done: bool, output_rel: str) -> None:
+        self._write_summary(run_id)
         if run_id in self._cancelled:
             self._cancelled.discard(run_id)
             # SIGTERM flushes a final checkpoint (trainer.py: "a resumable cancel"), so a cancel
@@ -874,6 +989,8 @@ class Training:
         else:
             output_rel = lora_output_path(f"{_safe(run['name'])}-{run_id[:8]}.safetensors")
         resume_from = str(checkpoint_dir) if resume else None
+        # A fresh run may still start from a checkpoint another pod staged for it.
+        staged = {} if resume else apply_stage(folder, run["hyperparams"], checkpoint_dir)
         manifest = {
             "runId": run_id,
             "workingDir": str(work),
@@ -892,6 +1009,7 @@ class Training:
             "triggerWord": trigger,
             "hyperparams": run["hyperparams"],
             "gpuIds": run["hyperparams"].get("gpuIds") or [],
+            **staged,
         }
         manifest_path = work / "manifest.json"
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")

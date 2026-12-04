@@ -74,6 +74,7 @@ def register_studio_handlers(
     fal_generation: Any = None,
     timeline: Any = None,
     training: Any = None,
+    review: Any = None,
     characters: Any = None,
     model_downloads: Any = None,
     activity: Any = None,
@@ -365,7 +366,8 @@ def register_studio_handlers(
         reg("training:inspectDatasetPath", lambda p: training.inspect_dataset_path(p))
         reg("training:inspectDatasetRepo", lambda repo: training.inspect_dataset_repo(repo))
         reg("training:stageAssets", lambda ids: training.stage_assets(ids))
-        reg("training:captionAssets", lambda ids, m=None: training.caption_assets(ids, m))
+        reg("training:captionAssets",
+            lambda ids, m=None, style=None: training.caption_assets(ids, m, style))
         reg("training:stageFromPath", lambda path: training.stage_from_path(path))
         reg("training:stageFromRepo", lambda repo: training.stage_from_repo(repo))
         reg("training:commitStaged", lambda did, rows: training.commit_staged(did, rows))
@@ -376,7 +378,8 @@ def register_studio_handlers(
         reg("training:setDatasetMode", lambda did, mode: training.set_dataset_mode(did, mode))
         reg("training:updateDataset", lambda did, inp: training.update_dataset(did, inp))
         reg("training:autoCaption",
-            lambda did, overwrite, model=None: training.auto_caption(did, overwrite, model))
+            lambda did, overwrite, model=None, style=None: training.auto_caption(
+                did, overwrite, model, style))
         reg("training:captioners", lambda: training.captioners())
         reg("training:listRuns", lambda: training.list_runs())
         reg("training:start", lambda did, hp: training.start(did, hp))
@@ -384,13 +387,21 @@ def register_studio_handlers(
         reg("training:cancel", lambda rid: training.cancel(rid))
         reg("training:discard", lambda rid: training.discard(rid))
         reg("training:status", lambda rid: training.status(rid))
+        reg("training:live", lambda rid: training.live(rid))
         reg("training:snapshots", lambda rid: training.snapshots(rid))
         reg("training:exportSnapshot", lambda rid, step: training.export_snapshot(rid, step))
+    if review is not None:
+        reg("training:startReview", lambda rid, inp=None: review.start(rid, inp))
+        reg("training:review", lambda rid: review.result(rid))
+        reg("training:cancelReview", lambda rid: review.cancel(rid))
     else:
+        for ch in ("startReview", "review", "cancelReview"):
+            reg(f"training:{ch}", not_wired("Checkpoint review"))
+    if training is None:
         for ch in ("listDatasets", "createDataset", "updateDataset", "listItems", "addItems",
                    "removeItem", "setCaption", "setItemReference", "setDatasetMode",
                    "autoCaption", "captioners", "listRuns", "start", "resume",
-                   "cancel", "discard", "status", "snapshots", "exportSnapshot"):
+                   "cancel", "discard", "status", "live", "snapshots", "exportSnapshot"):
             reg(f"training:{ch}", not_wired("LoRA training"))
 
     # --- fal settings (key stored server-side) --------------------------------------------------

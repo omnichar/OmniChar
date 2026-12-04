@@ -75,13 +75,43 @@ def _load_checkpoint(accelerator: Any, transformer: Any, optimizer: Any, resume_
 
     model = accelerator.unwrap_model(transformer)
     set_peft_model_state_dict(model, load_file(str(resume_from / "adapter.safetensors")))
-    optimizer.load_state_dict(torch.load(resume_from / "optimizer.pt", weights_only=False))
+    # weights_only: a resume state can arrive from outside this pod, and a full unpickle runs code.
+    optimizer.load_state_dict(torch.load(resume_from / "optimizer.pt", weights_only=True))
     if (resume_from / "rng.pt").is_file():
-        rng = torch.load(resume_from / "rng.pt", weights_only=False)
+        rng = torch.load(resume_from / "rng.pt", weights_only=True)
         torch.set_rng_state(rng["cpu"])
         if torch.cuda.is_available() and "cuda" in rng:
             torch.cuda.set_rng_state(rng["cuda"])
     return _resume_step(resume_from)
+
+
+def set_learning_rate(optimizer: Any, lr: float) -> None:
+    """The rate this run asked for, over the one a loaded optimizer state brought back with it."""
+    for group in optimizer.param_groups:
+        group["lr"] = lr
+
+
+def warm_startable(arch: archs.TrainingArch) -> bool:
+    """Whether a snapshot loads back as this arch's adapter: exported keys are renamed or fused."""
+    return arch.export_keys is None
+
+
+def _load_init_lora(
+    accelerator: Any, transformer: Any, path: Path, arch: archs.TrainingArch
+) -> None:
+    """Start from a snapshot's weights with a fresh optimizer, the inexact half of a continue."""
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+
+    if not warm_startable(arch):
+        raise ValueError(f"{arch.key} can only continue from its last checkpoint, not a snapshot.")
+    loaded: dict[str, Any] = load_file(str(path))
+    state = {k: v for k, v in loaded.items() if not k.endswith(".alpha")}
+    model = accelerator.unwrap_model(transformer)
+    result: Any = set_peft_model_state_dict(model, state)
+    unexpected: list[str] = list(getattr(result, "unexpected_keys", None) or [])
+    if unexpected:
+        raise ValueError(f"That snapshot does not match this LoRA ({len(unexpected)} keys).")
 
 
 def _resume_step(ckpt_dir: Path) -> int:
@@ -329,8 +359,13 @@ def train(manifest: dict[str, Any]) -> str | None:
 
     start = 0
     resume_from = manifest.get("resumeFrom")
+    init_lora = manifest.get("initLora")
     if resume_from and (Path(resume_from) / "adapter.safetensors").exists():
         start = _load_checkpoint(accelerator, transformer, optimizer, Path(resume_from))
+        set_learning_rate(optimizer, float(hp["learningRate"]))
+    elif init_lora:
+        _load_init_lora(accelerator, transformer, Path(init_lora), arch)
+        start = max(0, int(manifest.get("startStep") or 0))
 
     snapshots_dir = Path(manifest.get("snapshotDir") or (ckpt_dir.parent / "snapshots"))
     snapshots = snapshots_dir if bool(hp.get("saveSnapshots")) else None

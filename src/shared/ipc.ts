@@ -58,7 +58,11 @@ import type {
   TuneProgressEvent,
   TuneDoneEvent,
   TrainingSampleEvent,
+  TrainingLive,
   TrainingSnapshot,
+  CaptionStyle,
+  CheckpointReview,
+  CheckpointReviewInput,
   TrainingDoneEvent,
   TrainingNodeBoundEvent,
   TrainingErrorEvent,
@@ -187,8 +191,15 @@ export const IpcChannels = {
     status: 'training:status',
     /** Mid-run LoRAs this run has written. */
     snapshots: 'training:snapshots',
+    /** Status plus the loss curve, log tail, speed and peak VRAM this server has seen. */
+    live: 'training:live',
     /** Copy one snapshot into models/loras/ so a Load LoRA node can pick it. */
     exportSnapshot: 'training:exportSnapshot',
+    /** Render every checkpoint of a finished run on fixed prompts and score each still. */
+    startReview: 'training:startReview',
+    /** The run's review: live while rendering, else the one saved beside its renders, else null. */
+    review: 'training:review',
+    cancelReview: 'training:cancelReview',
   },
   falSettings: {
     status: 'falSettings:status',
@@ -366,6 +377,8 @@ export const IpcChannels = {
     tuneError: 'events:tuneError',
     tuneNodeBound: 'events:tuneNodeBound',
     trainingError: 'events:trainingError',
+    /** Main → renderer: a checkpoint review rendered a cell, finished, or failed. */
+    trainingReview: 'events:trainingReview',
     /** Main → renderer: periodic host + GPU telemetry for the Trainer tab. */
     systemStats: 'events:systemStats',
     /** Main → renderer: extension install lifecycle (the Extensions dialog). */
@@ -631,7 +644,11 @@ export interface InlineStudioApi {
     /** Pair already-imported assets by name, without touching any dataset. */
     stageAssets(assetIds: string[]): Promise<Result<StagedDatasetItem[]>>
     /** Caption assets directly, for rows not yet in a dataset. Asset id -> caption. */
-    captionAssets(assetIds: string[], model?: string): Promise<Result<Record<string, string>>>
+    captionAssets(
+      assetIds: string[],
+      model?: string,
+      style?: CaptionStyle,
+    ): Promise<Result<Record<string, string>>>
     stageFromPath(path: string): Promise<Result<StagedDatasetItem[]>>
     /** The same for a Hugging Face dataset, downloading it into the project first. */
     stageFromRepo(repo: string): Promise<Result<StagedDatasetItem[]>>
@@ -661,6 +678,7 @@ export interface InlineStudioApi {
       datasetId: string,
       overwrite: boolean,
       model?: string,
+      style?: CaptionStyle,
     ): Promise<Result<TrainingDatasetItem[]>>
     /** The caption models the UI can offer, first is the default. */
     captioners(): Promise<Result<CaptionerModel[]>>
@@ -682,12 +700,22 @@ export interface InlineStudioApi {
     status(runId: string): Promise<Result<TrainingRun>>
     /** Every mid-run LoRA this run has written, oldest first. */
     snapshots(runId: string): Promise<Result<TrainingSnapshot[]>>
+    /** A run's state with what this server has seen of it live. */
+    live(runId: string): Promise<Result<TrainingLive>>
     /**
      * Copy one snapshot into `models/loras/` so a Load LoRA node can select it. Snapshots live in
      * the project's working dir, which no model picker scans. Done automatically as each snapshot
      * is written, so this is a retry for a run that predates that, or whose copy failed.
      */
     exportSnapshot(runId: string, step: number): Promise<Result<{ path: string }>>
+    /**
+     * Render each saved LoRA of a finished run on the same prompts and seed, then score each still.
+     * Refused while training holds the GPU, for video architectures, and past 24 renders unconfirmed.
+     */
+    startReview(runId: string, input?: CheckpointReviewInput): Promise<Result<CheckpointReview>>
+    review(runId: string): Promise<Result<CheckpointReview | null>>
+    /** Stops between renders; whatever finished is kept. */
+    cancelReview(runId: string): Promise<Result<void>>
   }
   falSettings: {
     /** Is a fal API key saved, and is it stored encrypted? */
@@ -944,6 +972,7 @@ export interface InlineStudioApi {
     onTuneError(callback: (e: { runId: string; error: string }) => void): () => void
     onTuneNodeBound(callback: (e: TrainingNodeBoundEvent) => void): () => void
     onTrainingError(callback: (e: TrainingErrorEvent) => void): () => void
+    onTrainingReview(callback: (e: CheckpointReview) => void): () => void
     /** Subscribe to periodic host + GPU telemetry. Returns an unsubscribe fn. */
     onSystemStats(callback: (e: SystemStatsEvent) => void): () => void
     onExtensionInstallProgress(callback: (e: InstallProgressEvent) => void): () => void

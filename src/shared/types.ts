@@ -648,6 +648,58 @@ export interface TrainingSnapshot {
   loraPath?: string
 }
 
+/** A caption written as a sentence, or as comma tags for tag-trained bases. */
+export type CaptionStyle = 'sentence' | 'tags'
+
+/** What a checkpoint review is asked to render. Every field is optional: defaults use the trigger. */
+export interface CheckpointReviewInput {
+  /** Up to 3 prompts, each under 500 characters. */
+  prompts?: string[]
+  seed?: number
+  /** A library `.char` to score against; without one, the dataset's own faces are the reference. */
+  character?: string | null
+  /** Required past 24 renders, so a long review is never started by accident. */
+  confirm?: boolean
+}
+
+/** One still in a review grid. `score` is null when nothing measurable was in the frame. */
+export interface CheckpointReviewImage {
+  prompt: string
+  /** Project-relative path of the render. */
+  path: string
+  score: number | null
+}
+
+/** One column: a saved LoRA rendered on every prompt. */
+export interface CheckpointReviewColumn {
+  step: number
+  /** The finished LoRA rather than a mid-run snapshot. */
+  final: boolean
+  images: CheckpointReviewImage[]
+  /** Mean identity match, 0-100, or null when no image in the column was measured. */
+  mean: number | null
+}
+
+/**
+ * Every checkpoint of a finished run rendered on the same prompts and seed, scored for identity.
+ * Also the payload of `events:trainingReview`, sent after every render.
+ */
+export interface CheckpointReview {
+  runId: string
+  status: 'running' | 'done' | 'error' | 'cancelled'
+  error: string | null
+  done: number
+  total: number
+  prompts: string[]
+  seed: number
+  character: string | null
+  /** What the match % compares against; null when the review could not score (a style LoRA). */
+  scoredAgainst: 'character' | 'dataset' | null
+  checkpoints: CheckpointReviewColumn[]
+  /** Highest mean step, set only when the review finished and every column was measured. */
+  recommended: number | null
+}
+
 /** Main → renderer: progress (0..1) of an explicit model download (the node's model popup). */
 export interface ModelDownloadProgressEvent {
   nodeType: string
@@ -754,6 +806,15 @@ export type TrainingStatus =
   | 'cancelled'
   /** Died to a crash/OOM/restart; resumable from its last checkpoint. */
   | 'interrupted'
+
+/** A run plus what this server has seen of it live; empty after a restart. */
+export interface TrainingLive extends TrainingRun {
+  /** `[step, loss]`, thinned to every other point as the run grows. */
+  loss: [number, number][]
+  log: string[]
+  peakVramGb: number | null
+  secPerStep: number | null
+}
 
 /** A named set of images or clips (+ captions) that trains one LoRA. */
 export interface TrainingDataset {
@@ -866,6 +927,10 @@ export interface TrainingRun {
   error: string | null
   createdAt: number
   updatedAt: number
+  /** Mean loss over the last 50 steps, recorded when the run finished; null before that. */
+  finalLoss?: number | null
+  /** Wall-clock training time across sessions, recorded when the run finished. */
+  trainedMs?: number | null
 }
 
 /** Main → renderer: training progress for a run (0..1) + step + latest loss (for the loss curve). */

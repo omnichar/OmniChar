@@ -5,7 +5,7 @@
 **Open-source studio for AI characters. One portable .char, working across every model.**
 
 Build a character once and keep the same face, body, clothes and voice across shots and models.
-Generate locally on your own GPU, in ComfyUI, or with hosted models.
+Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or with hosted models.
 
 [**Try it in your browser**](https://cloud.omnichar.org) ·
 [**Install locally**](#install) ·
@@ -108,7 +108,7 @@ Set `INLINE_NO_UPDATE_CHECK=1` to skip the check.
 Prefer pip? `pip install -r requirements.txt` from the repo root installs the whole app from PyPI,
 then run `inline-studio`.
 
-[**No GPU? Deploy Omnichar on RunPod →**](https://console.runpod.io/hub/template/c0qkyaypuv)
+[**No GPU? Train LoRAs in Omnichar Cloud →**](https://cloud.omnichar.org/training)
 
 <details>
 <summary><b>Hardware support, RTX 50-series, AMD ROCm, Apple Silicon</b></summary>
@@ -255,6 +255,10 @@ Train on your own images, or on short video clips, on your own GPU with no cloud
 nodes sit on the same canvas as everything else: wire them up, press Start, watch it run. The
 finished `.safetensors` lands in `models/loras/`, where the LoRA loader node picks it up, so you can
 generate with it straight away.
+
+No GPU? [Train in Omnichar Cloud](https://omnichar.org/lora-training/cloud): the same trainer in your
+browser, up to four base models at once, with auto-captioning and every checkpoint kept if you ask,
+priced before you start.
 
 ![Omnichar showing the LoRA training node graph with a dataset, live logs, and a loss curve](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/lora-trainer.png)
 
@@ -472,8 +476,12 @@ as build and wardrobe only. See [Characters](#characters).
 [Omnichar Cloud](https://cloud.omnichar.org), which runs in the browser. Local generation and LoRA
 training need one; see the table at the top.
 
-**Can I train a LoRA locally?** Yes, for all six local models, on your own GPU: stills for the image
+**Can I train a LoRA locally?** Yes, for all seven trainable architectures, on your own GPU: stills for the image
 models, and short clips too for MiniMax H3 and LTX-2.5. The training nodes sit on the same canvas as everything else. See [TRAINING.md](TRAINING.md).
+
+**Can I train a LoRA without a GPU?** Yes, in [Omnichar Cloud](https://omnichar.org/lora-training/cloud),
+billed in credits with the price shown before you start. The LoRA it makes is a standard
+`.safetensors` file that loads here like any other.
 
 **What models can I run?** Locally: Z-Image Turbo, FLUX.1, FLUX.2, Krea 2, MiniMax H3 and
 LTX-2.5. Hosted: the fal catalogue, with more providers to follow. Adding a new local model is a

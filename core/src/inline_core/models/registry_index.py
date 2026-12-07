@@ -189,9 +189,10 @@ def present_files() -> set[str]:
     for root in models_dirs():
         if not root.is_dir():
             continue
-        for path in root.rglob("*"):
-            if path.is_file() or path.is_dir():
-                found.add(path.name.lower())
+        # Per category: launchers link these in as symlinks, which rglob never descends into.
+        for category in root.iterdir():
+            paths = [category, *category.rglob("*")] if category.is_dir() else [category]
+            found.update(p.name.lower() for p in paths if p.is_file() or p.is_dir())
     return found
 
 

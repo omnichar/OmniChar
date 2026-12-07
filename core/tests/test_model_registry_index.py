@@ -171,3 +171,15 @@ def test_comfy_int8_builds_group_with_their_siblings() -> None:
     assert ri.group_of("minimax_h3_video_vae_int8_convrot.safetensors") == (
         "minimax-h3-video-vae", "int8_convrot"
     )
+
+
+def test_present_files_sees_through_a_symlinked_category(tmp_path: Path) -> None:
+    shared = tmp_path / "shared" / "Lora"
+    shared.mkdir(parents=True)
+    (shared / "Skin_v2.safetensors").write_bytes(b"")
+    (tmp_path / "models").mkdir()
+    try:
+        (tmp_path / "models" / "loras").symlink_to(shared, target_is_directory=True)
+    except OSError:
+        pytest.skip("this platform cannot create symlinks")
+    assert "skin_v2.safetensors" in ri.present_files()

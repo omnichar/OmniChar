@@ -2,7 +2,7 @@
 
 # Omnichar Studio
 
-**Open-source studio for AI characters. One portable .char, working across every model.**
+**Train character LoRAs across models, packaged as one .char.**
 
 Build a character once and keep the same face, body, clothes and voice across shots and models.
 Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or with hosted models.
@@ -10,8 +10,8 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 [**Try it in your browser**](https://cloud.omnichar.org) ·
 [**Install locally**](#install) ·
 [**ComfyUI node**](https://github.com/omnichar/ComfyUI-Omnichar) ·
-[**Getting started**](https://omnichar.org/getting-started) ·
-[**Workflows**](https://omnichar.org/workflows)
+[**Getting started**](https://www.omnichar.org/getting-started) ·
+[**Workflows**](https://www.omnichar.org/workflows)
 
 [![Website][website-shield]][website-url]
 [![License: GPLv3][license-shield]][license-url]
@@ -26,7 +26,7 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 </div>
 
 [website-shield]: https://img.shields.io/badge/Website-omnichar.org-blue?style=flat
-[website-url]: https://omnichar.org
+[website-url]: https://www.omnichar.org
 [license-shield]: https://img.shields.io/badge/License-GPLv3-blue?style=flat
 [license-url]: LICENSE
 [python-shield]: https://img.shields.io/badge/Python-3.11%2B-blue?style=flat&logo=python&logoColor=white
@@ -223,9 +223,9 @@ Getting the same person across shots normally means training a LoRA for each one
 same reference photos into every node by hand. Build a character once instead, then pick it from a
 dropdown.
 
-[![Body, face, shirt and jeans wired in as separate references on the canvas, and the same person generated walking a street in that outfit](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/char-mm-poster.png)](https://omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
+[![Body, face, shirt and jeans wired in as separate references on the canvas, and the same person generated walking a street in that outfit](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/char-mm-poster.png)](https://www.omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
 
-[**Workflow: Minimax H3. Consistent face, body & cloths via reference identity →**](https://omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
+[**Workflow: Minimax H3. Consistent face, body & cloths via reference identity →**](https://www.omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
 
 Drop in a photo or two and Omnichar compiles a **`.char`**: one portable file holding your
 references and an identity fingerprint. Describe the scene, and the references carry the likeness.
@@ -247,7 +247,7 @@ Not every hosted model will take a face. Seedance 2.0 rejects any reference imag
 a character reaches it as build and wardrobe only. The node says so before you run, rather than
 after you have paid for a video of somebody else.
 
-[**How characters work, in detail →**](https://omnichar.org/characters)
+[**How characters work, in detail →**](https://www.omnichar.org/characters)
 
 ## Train a LoRA
 
@@ -256,7 +256,7 @@ nodes sit on the same canvas as everything else: wire them up, press Start, watc
 finished `.safetensors` lands in `models/loras/`, where the LoRA loader node picks it up, so you can
 generate with it straight away.
 
-No GPU? [Train in Omnichar Cloud](https://omnichar.org/lora-training/cloud): the same trainer in your
+No GPU? [Train in Omnichar Cloud](https://www.omnichar.org/lora-training/cloud): the same trainer in your
 browser, up to four base models at once, with auto-captioning and every checkpoint kept if you ask,
 priced before you start.
 
@@ -316,7 +316,7 @@ diffusion model, VAE and text encoder with visible progress. Nothing is fetched 
   prompt addresses them by position. One node covers klein 4B and 9B, their Base builds, and dev.
 - **[MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)** generates video **and its
   soundtrack** in one pass, as four nodes (text, image, first and last frame, reference). 24fps, 5 to
-  15 seconds. See the [open weights guide](https://omnichar.org/minimax-h3-open-weights).
+  15 seconds. See the [open weights guide](https://www.omnichar.org/minimax-h3-open-weights).
 - **[LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5)** is Lightricks' 22B model, video with sound
   again, as three nodes (text, image, first and last frame). 24fps, 1 to 20 seconds. Every node has a
   **Fast** mode on the distilled transformer and a **Quality** mode on dev.
@@ -445,7 +445,7 @@ Every route the app exposes is documented at **`/api`** while it is running - op
 <http://127.0.0.1:8848/api>. The reference is served by the app itself and needs no network. Like
 the rest of the surface it is unauthenticated, so `--listen` publishes it too.
 
-[**Follow the Animated Short Film tutorial →**](https://omnichar.org/projects/circuit-race)
+[**Follow the Animated Short Film tutorial →**](https://www.omnichar.org/projects/circuit-race)
 
 ## Extensions
 
@@ -479,7 +479,7 @@ training need one; see the table at the top.
 **Can I train a LoRA locally?** Yes, for all seven trainable architectures, on your own GPU: stills for the image
 models, and short clips too for MiniMax H3 and LTX-2.5. The training nodes sit on the same canvas as everything else. See [TRAINING.md](TRAINING.md).
 
-**Can I train a LoRA without a GPU?** Yes, in [Omnichar Cloud](https://omnichar.org/lora-training/cloud),
+**Can I train a LoRA without a GPU?** Yes, in [Omnichar Cloud](https://www.omnichar.org/lora-training/cloud),
 billed in credits with the price shown before you start. The LoRA it makes is a standard
 `.safetensors` file that loads here like any other.
 

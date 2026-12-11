@@ -78,6 +78,11 @@ const BASES: Record<TrainingArch, { value: TrainingBaseMode; label: string }[]> 
     { value: 'raw', label: 'MOSS-Image Base, int8' },
     { value: 'raw_bf16', label: 'MOSS-Image Base, bf16' },
   ],
+  // bf16 first: the adapter then loads on both builds, and int8 is for cards under 48GB.
+  'ideogram-4.6': [
+    { value: 'bf16', label: 'Ideogram 4.6 dev, bf16 (recommended)' },
+    { value: 'int8', label: 'Ideogram 4.6 dev, int8 (for smaller cards)' },
+  ],
 }
 
 /**
@@ -85,7 +90,7 @@ const BASES: Record<TrainingArch, { value: TrainingBaseMode; label: string }[]> 
  * cards people have; MiniMax H3 is absent for the opposite reason - it is 4-bit only, and a picker
  * with one option is a lie. Both are hidden rather than shown and then refused.
  */
-const QUANTIZABLE: TrainingArch[] = ['krea2', 'flux1', 'flux2', 'moss-image']
+const QUANTIZABLE: TrainingArch[] = ['krea2', 'flux1', 'flux2', 'moss-image', 'ideogram-4.6']
 
 const QUANTS: { value: TrainingBaseQuant; label: string }[] = [
   { value: 'auto', label: 'Auto (fit to this GPU)' },
@@ -93,7 +98,7 @@ const QUANTS: { value: TrainingBaseQuant; label: string }[] = [
   { value: 'nf4', label: '4-bit (NF4)' },
 ]
 
-/** MOSS-Image quantizes to int8 ConvRot instead: its model cannot run on NF4 weights. */
+/** MOSS-Image and Ideogram quantize to int8 ConvRot instead: neither runs on NF4 weights. */
 const MOSS_QUANTS: { value: TrainingBaseQuant; label: string }[] = [
   { value: 'auto', label: 'Auto (fit to this GPU)' },
   { value: 'none', label: 'Full precision (bf16)' },
@@ -113,7 +118,7 @@ const SCOPES: { value: TrainingLoraScope; label: string }[] = [
 ]
 
 function quantsFor(arch: TrainingArch): { value: TrainingBaseQuant; label: string }[] {
-  return arch === 'moss-image' ? MOSS_QUANTS : QUANTS
+  return arch === 'moss-image' || arch === 'ideogram-4.6' ? MOSS_QUANTS : QUANTS
 }
 
 function NumberField({
@@ -324,6 +329,12 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
             the int8 and bf16 builds alike.
           </span>
         )}
+        {arch === 'ideogram-4.6' && (
+          <span className="text-[10px] text-zinc-600">
+            Wire the result into the Ideogram 4.6 node's LoRA input, or attach it to a character.
+            The file carries Ideogram's licence notice in its metadata; keep it if you share it.
+          </span>
+        )}
         {arch === 'ltx-2-5' && (
           <span className="text-[10px] text-zinc-600">
             Trains on clips. Wire the result into any LTX-2.5 node's LoRA input. A 22B base, so this
@@ -331,6 +342,24 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
           </span>
         )}
       </label>
+
+      {arch === 'ideogram-4.6' && (
+        <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
+          Training mode
+          <select
+            value={hp.trainingMode ?? 'clip'}
+            onChange={(e) => set('trainingMode', e.target.value as TrainingMode)}
+            className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
+          >
+            <option value="clip">Text to image (a character or a style)</option>
+            <option value="control">Edit pairs (before to after)</option>
+          </select>
+          <span className="text-[10px] text-zinc-600">
+            Edit pairs learn an instruction from before and after images, so every item needs its
+            before image as a reference and its caption is the instruction.
+          </span>
+        </label>
+      )}
 
       {clipGrid && (
         <>
@@ -414,7 +443,9 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
           <span className="text-[10px] text-zinc-600">
             {arch === 'moss-image'
               ? 'int8 freezes the base at 5.4GB and trains the LoRA full precision: about 6.5GB at 512px instead of 11GB.'
-              : '4-bit freezes the base at NF4 and trains the LoRA full precision: ~12GB at 512px instead of ~30GB.'}
+              : arch === 'ideogram-4.6'
+                ? 'int8 freezes the 9.3B base at about 9.6GB and trains the LoRA full precision.'
+                : '4-bit freezes the base at NF4 and trains the LoRA full precision: ~12GB at 512px instead of ~30GB.'}
           </span>
         </label>
       )}

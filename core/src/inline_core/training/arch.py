@@ -9,6 +9,7 @@ All of them are rectified flow, but with **opposite conventions**, which is exac
 detail a test should pin: Z-Image and MiniMax H3 predict ``clean - noise`` at timestep
 ``1 - sigma``, while Krea 2, FLUX.1, FLUX.2 and LTX-2.5 predict ``noise - clean`` at ``sigma``.
 MOSS-Image predicts ``noise - clean`` too, but at ``sigma * 1000``, the scale its scheduler feeds.
+Ideogram 4.6 takes Z-Image's side: ``clean - noise`` at ``1 - sigma``.
 
 LTX-2.5 is the one that looks like a third convention and is not. Its published model is an
 ``X0Model`` returning a denoised latent, but that is a weightless wrapper over a velocity model, and
@@ -29,6 +30,7 @@ FLUX2 = "flux2"
 MINIMAX_H3 = "minimax-h3"
 LTX25 = "ltx-2-5"
 MOSS_IMAGE = "moss-image"
+IDEOGRAM46 = "ideogram-4.6"
 
 #: LTX-2.5 trains in two shapes. A **Clip LoRA** learns a look and how it moves, from single clips.
 #: A **Control LoRA** learns a transform from paired reference and target clips - upstream calls
@@ -148,6 +150,8 @@ _MINIMAX_H3_TARGETS = [
 #: that one projection, so including it would silently make "attention" mean "everything". On
 #: FLUX.2 this scope therefore adapts the double blocks only - the text/image fusion stage.
 _ATTENTION = (
+    "attention.qkv",
+    "attention.o",
     "proj.q",
     "proj.k",
     "proj.v",
@@ -419,6 +423,27 @@ def _moss_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, A
     return moss.forward(transformer, noisy, timestep, item)
 
 
+# --- Ideogram 4.6 ---------------------------------------------------------------------------------
+
+#: The reference recipe's set (diffusers' to_q/k/v/to_out.0 + w1/w2/w3) on the fused model's names.
+_IDEOGRAM46_TARGETS = [
+    "attention.qkv", "attention.o", "feed_forward.w1", "feed_forward.w2", "feed_forward.w3",
+]
+
+
+def _ideogram46_sigma(device: Any, shift: float) -> Any:
+    import torch
+
+    # ``shift`` carries the resolution-aware logit-normal mean the precache computed, std 1.
+    return torch.sigmoid(shift + torch.randn((), device=device))
+
+
+def _ideogram46_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:
+    from . import ideogram46
+
+    return ideogram46.forward(transformer, noisy, timestep, item)
+
+
 # --- MiniMax H3 -----------------------------------------------------------------------------------
 
 
@@ -591,6 +616,15 @@ ARCHS: dict[str, TrainingArch] = {
         timestep=lambda sigma: sigma * 1000.0,
         target=lambda clean, noise: noise - clean,
         forward=_moss_forward,
+    ),
+    IDEOGRAM46: TrainingArch(
+        key=IDEOGRAM46,
+        target_modules=_IDEOGRAM46_TARGETS,
+        sigma=_ideogram46_sigma,
+        # Ideogram runs at t = 1 - sigma (0 noise, 1 data), as diffusers' ideogram4_6 trainer does.
+        timestep=lambda sigma: 1.0 - sigma,
+        target=lambda clean, noise: clean - noise,
+        forward=_ideogram46_forward,
     ),
     MINIMAX_H3: TrainingArch(
         key=MINIMAX_H3,

@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..training.arch import FLUX1, FLUX2, KREA2, MOSS_IMAGE, Z_IMAGE
+from ..training.arch import FLUX1, FLUX2, IDEOGRAM46, KREA2, MOSS_IMAGE, Z_IMAGE
 
 #: Video architectures render clips, which a still grid cannot show; they are refused up front.
-STILL_ARCHS = (Z_IMAGE, KREA2, FLUX1, FLUX2, MOSS_IMAGE)
+STILL_ARCHS = (Z_IMAGE, KREA2, FLUX1, FLUX2, MOSS_IMAGE, IDEOGRAM46)
 
 
 class ReviewRefused(ValueError):
@@ -63,6 +63,11 @@ def _descriptor_and_runner(
         from ..models.moss.runner import MossRunner
 
         return MOSS_NODE, MossRunner(store, policy), {}
+    if arch == IDEOGRAM46:
+        from ..models.ideogram46.runner import IDEOGRAM46 as IDEOGRAM46_NODE
+        from ..models.ideogram46.runner import Ideogram46Runner
+
+        return IDEOGRAM46_NODE, Ideogram46Runner(store, policy), {}
     raise ReviewRefused(
         "Checkpoint review renders stills, so video architectures are not covered yet."
     )

@@ -76,6 +76,10 @@ def base_components(arch: str, base_mode: str) -> list[ModelComponent]:
         from .moss import requirements as reqs
 
         return reqs.training_requirements(base_mode)
+    if arch == "ideogram-4.6":
+        from .ideogram46 import requirements as reqs
+
+        return reqs.training_requirements(base_mode)
     if arch == "ltx-2-5":
         from .ltx25 import requirements as reqs
 

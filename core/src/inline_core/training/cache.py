@@ -62,6 +62,12 @@ def build(
     base = models.loader_arch(arch, models_dir, base_mode)
     if base != arch:
         settings["base"] = base
+    if arch == archs.IDEOGRAM46:
+        from ..models.ideogram46 import requirements as ideogram_reqs
+
+        # int8 and bf16 encoders give slightly different features, so the build keys the cache.
+        encoder = ideogram_reqs.resolve_text_encoder(root=Path(models_dir))
+        settings["encoder"] = encoder.name if encoder else ""
     say = on_status or (lambda _text: None)
     key = None
     if cache_dir:
@@ -116,6 +122,14 @@ def _encode(
             clip_window=clip_window, mode=training_mode, on_status=on_status,
         )
         return items, unconditional, _VIDEO_SHIFTS[archs.LTX25]
+
+    if arch == archs.IDEOGRAM46:
+        from . import ideogram46
+
+        return ideogram46.precache(
+            dataset_dir, models_dir, device, dtype, resolution, flip, dropout > 0,
+            mode=training_mode, on_status=on_status,
+        )
 
     # Before the encoders, not after: this is the cheap check and they are the expensive load.
     ds.check_usable(dataset_dir, arch)

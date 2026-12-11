@@ -246,6 +246,19 @@ _MOSS = ArchSpec(
     ),
 )
 
+#: Ideogram 4.6's encoder is stock Qwen3-VL 8B; Qwen's repo is ungated, unlike Ideogram's.
+_IDEOGRAM46 = ArchSpec(
+    key="ideogram-4.6",
+    assets_repo="Qwen/Qwen3-VL-8B-Instruct",
+    asset_files=(
+        AssetFile("config.json", local="text_encoder/config.json"),
+        AssetFile("tokenizer.json", local="tokenizer/tokenizer.json"),
+        AssetFile("tokenizer_config.json", local="tokenizer/tokenizer_config.json"),
+        AssetFile("vocab.json", local="tokenizer/vocab.json"),
+        AssetFile("merges.txt", local="tokenizer/merges.txt"),
+    ),
+)
+
 SPECS: dict[str, ArchSpec] = {
     _ZIMAGE.key: _ZIMAGE,
     _KREA2.key: _KREA2,
@@ -255,6 +268,7 @@ SPECS: dict[str, ArchSpec] = {
     _FLUX1.key: _FLUX1,
     _MINIMAX_H3.key: _MINIMAX_H3,
     _MOSS.key: _MOSS,
+    _IDEOGRAM46.key: _IDEOGRAM46,
 }
 
 

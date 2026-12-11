@@ -49,15 +49,17 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 | [FLUX.1](https://bfl.ai/blog/flux-1) dev (4-bit)                         | yes   | yes      | yes, ~10.4GB            |
 | [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                              | yes   | yes      | yes, ~11.9GB            |
 | [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)      | yes   | yes      | yes, ~6.5GB             |
+| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                  | yes   | yes      | yes, ~11.0GB; 6GB works |
 | Z-Image Turbo                                                            | yes   | yes      | yes, ~13.4GB            |
 | [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound) | yes   | yes      | yes but slowly, ~12.7GB |
 | [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)      | yes   | yes      | no, wants 48GB          |
 | Hosted models (API Nodes)                                                | no    | yes      | no GPU needed           |
 
-Those are training peaks at 512px. Training is cheaper than generating, and a LoRA trained at 512
-applies at any generation resolution. On a 16GB card H3 moves its text encoder to the CPU, which is
-why it costs the least VRAM and the most time, and it wants 64GB of system RAM to do that. Not every
-row has been run on a 16GB card, and
+Those are training peaks at 512px, except Ideogram 4.6 at 704px, which keeps the blocks a card
+cannot hold in system RAM and so trains in 4.0GB on a 6GB card. Training is cheaper than
+generating, and a LoRA trained at 512 applies at any generation resolution. On a 16GB card H3
+moves its text encoder to the CPU, which is why it costs the least VRAM and the most time, and it
+wants 64GB of system RAM to do that. Not every row has been run on a 16GB card, and
 [Benchmark results](TRAINING.md#benchmark-results) says which were measured and which are
 interpolated, alongside the full per-card matrix and timings.
 
@@ -277,8 +279,9 @@ The image models train on stills. **FLUX.1** trains on dev - it is guidance-dist
 step-distilled, so it is its own training base and needs no adapter, and 4-bit puts it on a 12GB
 card at 512px. **FLUX.2** trains on a klein Base build, 4B or 9B, and the adapter still loads on the
 distilled build afterwards. **MOSS-Image** trains through its int8 ConvRot file as stored, so the
-5.4GB base needs about 6.5GB at 512px. **Krea 2**, **Z-Image** and **MOSS-Image** are covered in
-TRAINING.md.
+5.4GB base needs about 6.5GB at 512px. **Ideogram 4.6** trains text-to-image LoRAs and editing
+LoRAs from before and after pairs, on any card from 6GB up. **Krea 2**, **Z-Image**, **MOSS-Image**
+and **Ideogram 4.6** are covered in TRAINING.md.
 
 Already installed with `--extra all`? The trainer is ready. Otherwise
 `./webui.sh --install --extra training`.
@@ -312,6 +315,9 @@ diffusion model, VAE and text encoder with visible progress. Nothing is fetched 
 - **[MOSS-Image](https://github.com/OpenMOSS/MOSS-Image)** is OpenMOSS' 5B single-stream DiT with
   a Qwen3.5-9B text encoder, Apache-2.0. Its int8 ConvRot build is 5.4GB, and generating at 1024
   peaks near 18GB with the int8 encoder.
+- **[Ideogram 4.6](https://ideogram.ai/)** dev is a 9.3B model with readable text, 12 steps and no
+  CFG, and it edits from reference images plus an instruction. About 12 seconds an image at 1024px on
+  an L40S. Its weights are gated and non-commercial, with commercial use allowed below US$1M in revenue.
 - **[FLUX.2](https://bfl.ai/blog/flux-2)** is natively multi-reference: wire several images and the
   prompt addresses them by position. One node covers klein 4B and 9B, their Base builds, and dev.
 - **[MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)** generates video **and its

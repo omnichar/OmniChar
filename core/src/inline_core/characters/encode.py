@@ -58,8 +58,13 @@ MINIMAX_H3_POLICY: dict[str, Any] = {
 FAL_REF_ARCH = "fal-ref"
 FAL_REF_POLICY: dict[str, Any] = {"max_pixels": 1024 * 1024, "multiple_of": 8}
 
+#: Ideogram 4.6 snaps a reference onto its 32 px token grid; 1 MP keeps one near 1,000 tokens.
+IDEOGRAM46_ARCH = "ideogram-4.6"
+IDEOGRAM46_POLICY: dict[str, Any] = {"max_pixels": 1024 * 1024, "multiple_of": 32}
+
 REFERENCE_POLICIES: dict[str, dict[str, Any]] = {
     FLUX2_KLEIN_ARCH: PAYLOAD_POLICY,
+    IDEOGRAM46_ARCH: IDEOGRAM46_POLICY,
     MINIMAX_H3_ARCH: MINIMAX_H3_POLICY,
     FAL_REF_ARCH: FAL_REF_POLICY,
 }

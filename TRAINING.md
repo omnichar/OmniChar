@@ -2,7 +2,8 @@
 
 The full reference for Inline Studio's **Trainer**: which base to train on, what it costs in VRAM on
 a real card, and every setting that shapes the result. For the short version and a screenshot of the
-canvas, see [Train a LoRA in the README](README.md#train-a-lora).
+canvas, see [Train a LoRA in the README](README.md#train-a-lora). For one short page per model, see
+[training-guides/](training-guides/README.md).
 
 **Contents:** [The graph](#the-graph) · [Datasets and outputs](#datasets-and-outputs) ·
 [Stop and resume](#stop-and-resume) · [Trigger words](#trigger-words) ·
@@ -54,7 +55,7 @@ A dataset's trigger word is prepended to every caption during training, so the m
 
 ## Architecture and base model modes
 
-The Trainer's Adjust panel picks the **architecture** first (Z-Image, Krea 2, FLUX.1, FLUX.2, MOSS-Image, MiniMax H3, or LTX-2.5), then a base within it. Training directly on a step-distilled checkpoint breaks the distillation down (turbo drift), so each architecture offers a way around that.
+The Trainer's Adjust panel picks the **architecture** first (Z-Image, Krea 2, FLUX.1, FLUX.2, MOSS-Image, Ideogram 4.6, MiniMax H3, or LTX-2.5), then a base within it. Training directly on a step-distilled checkpoint breaks the distillation down (turbo drift), so each architecture offers a way around that.
 
 **Krea 2** avoids the problem outright, which is why it is the recommended path:
 
@@ -74,6 +75,13 @@ Both bases can sit in `models/diffusion_models/` at once; the **Base** setting p
 - **Base precision** offers int8 ConvRot instead of 4-bit. The reference model reads its activation dtype off its weights, and bitsandbytes stores 4-bit weights as bytes, so NF4 is refused. A bf16 base can be stored int8 as it loads.
 - **bf16 GPUs only.** fp16 overflows MOSS-Image's activations, so a T4 is refused before captions encode.
 - The LoRA uses the model's own module names (`layers.N.proj.q`), the same keys community MOSS-Image LoRAs ship, so it loads on the int8 and bf16 builds alike.
+
+**Ideogram 4.6** trains on the dev weights, bf16 or the int8 ConvRot build, from the gated [ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy):
+
+- **Two training modes.** Text to image learns a character, product or style from captioned images. Edit pairs learn an edit from before and after images, with the instruction as the caption; set the dataset to Control and attach each before image as its reference.
+- **It trains on any card from 6GB up.** When the base and its activations do not fit, the leading transformer blocks wait in pinned system RAM and are copied on as each one runs, the next one on a side stream while the current one computes. The trainer sizes the split from the card and resolution. Below 16GB, plan on 32GB of system RAM.
+- **No bf16 autocast.** The reference training script warns it corrupts the forward pass, so the base is held in bf16 and the LoRA trains in full precision.
+- **A LoRA you share is a derivative** under the Ideogram Non-Commercial Model Agreement. The trainer writes Ideogram's notice into the file's `modelspec.license` metadata.
 
 **FLUX.1** trains on **dev**, and needs no adapter either - but for a different reason to FLUX.2:
 
@@ -221,37 +229,39 @@ well as its own `0001.ref.mp4`, so a downloaded set can be trained on directly.
 
 12 steps at rank 16, batch 1, gradient checkpointing on. The number is `torch.cuda.max_memory_allocated`, so leave headroom for the CUDA context and allocator slack.
 
-| Model      | Base mode       | Res  | Base precision | L40S (48GB)   | T4 (16GB)     |
-| ---------- | --------------- | ---- | -------------- | ------------- | ------------- |
-| Z-Image    | De-Turbo        | 512  | bf16           | 13.1GB        | 13.4GB        |
-| Z-Image    | De-Turbo        | 1024 | bf16           | 14.9GB        | out of memory |
-| Z-Image    | Turbo + adapter | 512  | bf16           | 13.1GB        | 13.4GB        |
-| Z-Image    | Turbo + adapter | 1024 | bf16           | 14.9GB        | out of memory |
-| Krea 2     | RAW             | 512  | bf16           | 30.4GB        | out of memory |
-| Krea 2     | RAW             | 512  | **4-bit**      | 11.7GB        | **11.9GB**    |
-| Krea 2     | RAW             | 1024 | bf16           | out of memory | out of memory |
-| Krea 2     | RAW             | 1024 | **4-bit**      | **27.8GB**    | out of memory |
-| Krea 2     | Turbo + adapter | 512  | bf16           | 30.4GB        | out of memory |
-| Krea 2     | Turbo + adapter | 512  | **4-bit**      | 11.7GB        | **11.9GB**    |
-| Krea 2     | Turbo + adapter | 1024 | bf16           | out of memory | out of memory |
-| Krea 2     | Turbo + adapter | 1024 | **4-bit**      | **27.8GB**    | out of memory |
-| FLUX.2     | Base (klein 4B) | 512  | bf16           | 8.6GB         | not measured  |
-| FLUX.2     | Base (klein 4B) | 512  | **4-bit**      | 8.6GB         | not measured  |
-| FLUX.2     | Base (klein 4B) | 1024 | bf16           | 9.9GB         | not measured  |
-| FLUX.2     | Base (klein 4B) | 1024 | **4-bit**      | 9.9GB         | not measured  |
-| FLUX.2     | Base (klein 9B) | 512  | bf16           | 19.2GB        | not measured  |
-| FLUX.2     | Base (klein 9B) | 512  | **4-bit**      | **15.7GB**    | not measured  |
-| FLUX.2     | Base (klein 9B) | 1024 | bf16           | 20.8GB        | not measured  |
-| FLUX.2     | Base (klein 9B) | 1024 | **4-bit**      | **16.9GB**    | not measured  |
-| MiniMax H3 | FL2VA           | 512  | **4-bit**      | **20.6GB**    | **12.7GB**    |
-| MiniMax H3 | FL2VA           | 768  | **4-bit**      | **20.6GB**    | not measured  |
-| MiniMax H3 | FL2VA           | 1024 | **4-bit**      | **20.6GB**    | not measured  |
-| MiniMax H3 | FL2VA, clips    | 512  | **4-bit**      | **20.4GB**    | not measured  |
-| LTX-2.5    | dev, clips      | 512  | bf16           | **42.0GB**    | not supported |
-| FLUX.1     | dev             | 512  | bf16           | 24.9GB        | not measured  |
-| FLUX.1     | dev             | 512  | **4-bit**      | **10.4GB**    | not measured  |
-| FLUX.1     | dev             | 1024 | bf16           | 26.5GB        | not measured  |
-| FLUX.1     | dev             | 1024 | **4-bit**      | **11.6GB**    | not measured  |
+| Model        | Base mode       | Res  | Base precision | L40S (48GB)          | T4 (16GB)     |
+| ------------ | --------------- | ---- | -------------- | -------------------- | ------------- |
+| Z-Image      | De-Turbo        | 512  | bf16           | 13.1GB               | 13.4GB        |
+| Z-Image      | De-Turbo        | 1024 | bf16           | 14.9GB               | out of memory |
+| Z-Image      | Turbo + adapter | 512  | bf16           | 13.1GB               | 13.4GB        |
+| Z-Image      | Turbo + adapter | 1024 | bf16           | 14.9GB               | out of memory |
+| Krea 2       | RAW             | 512  | bf16           | 30.4GB               | out of memory |
+| Krea 2       | RAW             | 512  | **4-bit**      | 11.7GB               | **11.9GB**    |
+| Krea 2       | RAW             | 1024 | bf16           | out of memory        | out of memory |
+| Krea 2       | RAW             | 1024 | **4-bit**      | **27.8GB**           | out of memory |
+| Krea 2       | Turbo + adapter | 512  | bf16           | 30.4GB               | out of memory |
+| Krea 2       | Turbo + adapter | 512  | **4-bit**      | 11.7GB               | **11.9GB**    |
+| Krea 2       | Turbo + adapter | 1024 | bf16           | out of memory        | out of memory |
+| Krea 2       | Turbo + adapter | 1024 | **4-bit**      | **27.8GB**           | out of memory |
+| FLUX.2       | Base (klein 4B) | 512  | bf16           | 8.6GB                | not measured  |
+| FLUX.2       | Base (klein 4B) | 512  | **4-bit**      | 8.6GB                | not measured  |
+| FLUX.2       | Base (klein 4B) | 1024 | bf16           | 9.9GB                | not measured  |
+| FLUX.2       | Base (klein 4B) | 1024 | **4-bit**      | 9.9GB                | not measured  |
+| FLUX.2       | Base (klein 9B) | 512  | bf16           | 19.2GB               | not measured  |
+| FLUX.2       | Base (klein 9B) | 512  | **4-bit**      | **15.7GB**           | not measured  |
+| FLUX.2       | Base (klein 9B) | 1024 | bf16           | 20.8GB               | not measured  |
+| FLUX.2       | Base (klein 9B) | 1024 | **4-bit**      | **16.9GB**           | not measured  |
+| MiniMax H3   | FL2VA           | 512  | **4-bit**      | **20.6GB**           | **12.7GB**    |
+| MiniMax H3   | FL2VA           | 768  | **4-bit**      | **20.6GB**           | not measured  |
+| MiniMax H3   | FL2VA           | 1024 | **4-bit**      | **20.6GB**           | not measured  |
+| MiniMax H3   | FL2VA, clips    | 512  | **4-bit**      | **20.4GB**           | not measured  |
+| LTX-2.5      | dev, clips      | 512  | bf16           | **42.0GB**           | not supported |
+| FLUX.1       | dev             | 512  | bf16           | 24.9GB               | not measured  |
+| FLUX.1       | dev             | 512  | **4-bit**      | **10.4GB**           | not measured  |
+| FLUX.1       | dev             | 1024 | bf16           | 26.5GB               | not measured  |
+| FLUX.1       | dev             | 1024 | **4-bit**      | **11.6GB**           | not measured  |
+| Ideogram 4.6 | dev             | 1024 | bf16           | 21.5GB (rank 64)     | not measured  |
+| Ideogram 4.6 | dev             | 1024 | **int8**       | **13.5GB** (rank 64) | not measured  |
 
 **MOSS-Image is measured on an RTX PRO 4500 (32GB)**, not the L40S and T4 above. One step at rank 16, `torch.cuda.max_memory_allocated`:
 
@@ -322,6 +332,20 @@ against the same 13. Precache is keyed and reused, so a second run over the same
 dataset, resolution and clip length skips most of it. Prefer long runs, and expect a short one to be
 dominated by setup.
 
+**Ideogram 4.6 trains on a 6GB card by keeping blocks in system RAM.** Measured on one L40S with the process capped to each card's size, int8 base, rank 16, 60 steps on a 10-image dataset. Peak is `torch.cuda.max_memory_allocated`; seconds per step are upper bounds read from the run's memory log.
+
+| Card | Resolution | Blocks in system RAM | Peak VRAM | Seconds per step | System RAM, caption pass / training |
+| ---- | ---------- | -------------------- | --------- | ---------------- | ----------------------------------- |
+| 6GB  | 704        | 28 of 34             | 4.0GB     | about 1.7        | 10.9GB / 10GB                       |
+| 8GB  | 704        | 20 of 34             | 6.0GB     | about 1.6        | 25.0GB / 14GB                       |
+| 8GB  | 1024       | 30 of 34             | 4.7GB     | about 3.3        | 24.8GB / 17GB                       |
+| 12GB | 704        | 4 of 34              | 10.2GB    | about 1.5        | 10.3GB / 3GB                        |
+| 16GB | 704        | none                 | 11.0GB    | about 1.5        | 1.7GB                               |
+
+Each run fills the card it has, so 1024px on 8GB moves more blocks off and peaks lower than 704px. On cards that cannot hold the 9.4GB text encoder, the caption pass runs it from system RAM, which is the RAM peak. Prefetching the next block hides the copies: 28 blocks off the card cost about 0.2s a step against none. The int8 training path runs the stored codes in bf16 against unquantised activations, 1.6x faster forward and 2.3x faster backward per layer than dequantising, so the rank-64 int8 row above, measured before it, is slower than these.
+
+A full Ideogram character run on the bf16 base (10 images, rank 32, learning rate 1e-4, 1024px, 1,500 steps) took 75 minutes on the L40S at 2.9s per step, with a 22.8GB peak in `nvidia-smi` and 2.3GB of system RAM. Identity held from step 500, and later checkpoints drifted toward the dataset's outfits, so review every snapshot rather than keeping the last.
+
 **FLUX.1's 4-bit peak depends on where the base is quantised.** bitsandbytes quantises on the move
 to CUDA, so streaming the base straight to the card materialises all 24GB of it first and the run
 peaks there whatever precision you asked for. Loading to host RAM and quantising on the way
@@ -334,15 +358,15 @@ FLUX.1 needing a 24GB card and running on a 12GB one.
 
 Which card fits what. The 16GB row is measured on a T4 for Z-Image, Krea 2 and MiniMax H3; **every other cell below 48GB is interpolated**, including all of FLUX.1 and FLUX.2. A peak that leaves room on a 48GB card should also fit a smaller one, but no run has been done on one.
 
-| Card | Z-Image 512 | Z-Image 1024 | Krea 2 512 | Krea 2 1024 | FLUX.1 512 | FLUX.1 1024 | FLUX.2 512 | FLUX.2 1024 | MiniMax H3  | LTX-2.5 512 |
-| ---- | ----------- | ------------ | ---------- | ----------- | ---------- | ----------- | ---------- | ----------- | ----------- | ----------- |
-| 12GB | no          | no           | no         | no          | yes, 4-bit | no          | yes        | yes         | no          | no          |
-| 16GB | yes         | no           | yes, 4-bit | no          | yes, 4-bit | yes, 4-bit  | yes        | yes         | yes, slowly | no          |
-| 24GB | yes         | yes          | yes        | no          | yes, 4-bit | yes, 4-bit  | yes        | yes         | yes         | no          |
-| 32GB | yes         | yes          | yes        | yes, 4-bit  | yes        | yes         | yes        | yes         | yes         | no          |
-| 48GB | yes         | yes          | yes        | 4-bit only  | yes        | yes         | yes        | yes         | yes         | yes         |
+| Card | Z-Image 512 | Z-Image 1024 | Krea 2 512 | Krea 2 1024 | FLUX.1 512 | FLUX.1 1024 | FLUX.2 512 | FLUX.2 1024 | Ideogram 4.6 | MiniMax H3  | LTX-2.5 512 |
+| ---- | ----------- | ------------ | ---------- | ----------- | ---------- | ----------- | ---------- | ----------- | ------------ | ----------- | ----------- |
+| 12GB | no          | no           | no         | no          | yes, 4-bit | no          | yes        | yes         | yes, int8    | no          | no          |
+| 16GB | yes         | no           | yes, 4-bit | no          | yes, 4-bit | yes, 4-bit  | yes        | yes         | yes, int8    | yes, slowly | no          |
+| 24GB | yes         | yes          | yes        | no          | yes, 4-bit | yes, 4-bit  | yes        | yes         | yes          | yes         | no          |
+| 32GB | yes         | yes          | yes        | yes, 4-bit  | yes        | yes         | yes        | yes         | yes          | yes         | no          |
+| 48GB | yes         | yes          | yes        | 4-bit only  | yes        | yes         | yes        | yes         | yes          | yes         | yes         |
 
-H3 has one column because resolution barely moves it. The 16GB entry is measured on a T4 with 64GB of RAM, where the conditioner spills to the CPU: it fits in 12.7GB of VRAM but costs 16.2s a step and a 19 minute caption pass. The 24GB entry is interpolated from the 20.6GB peak, not measured on a 24GB card. A 16GB card with only 16GB of RAM is refused up front.
+Ideogram's 12GB and 16GB cells are measured with the process capped on an L40S, and it trains on 6GB and 8GB cards too (table above). H3 has one column because resolution barely moves it. The 16GB entry is measured on a T4 with 64GB of RAM, where the conditioner spills to the CPU: it fits in 12.7GB of VRAM but costs 16.2s a step and a 19 minute caption pass. The 24GB entry is interpolated from the 20.6GB peak, not measured on a 24GB card. A 16GB card with only 16GB of RAM is refused up front.
 
 Turing has no native bf16, so a T4 fits the same runs and takes about 4x as long:
 

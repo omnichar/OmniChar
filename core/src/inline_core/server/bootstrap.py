@@ -98,6 +98,15 @@ def _register_builtins(
     except ImportError:
         pass
     try:
+        from ..models.ideogram46.provider import Ideogram46Provider
+        from ..models.ideogram46.runner import IDEOGRAM46, register_ideogram46
+
+        register_ideogram46(registry, store, policy)
+        requirements.register(IDEOGRAM46.type, Ideogram46Provider())
+        registered.append(IDEOGRAM46.type)
+    except ImportError:
+        pass
+    try:
         from ..models.flux2.provider import Flux2Provider
         from ..models.flux2.runner import FLUX2, register_flux2
 

@@ -270,6 +270,27 @@ def apply_offload(
     logger.info("Offload recipe applied: %s", describe(recipe))
 
 
+def stream_blocks(blocks: Any, device: Any) -> None:
+    """Group-offload hooks on each block alone, for a caller that runs its own block loop."""
+    import torch
+    from diffusers.hooks import apply_group_offloading  # pyright: ignore[reportPrivateImportUsage]
+
+    # A whole-model hook onloads loose modules only in its own forward, which the caller bypasses.
+    for block in blocks:
+        block.requires_grad_(False)
+        apply_group_offloading(
+            block,
+            onload_device=torch.device(str(device)),
+            offload_device=torch.device("cpu"),
+            offload_type=BLOCK_LEVEL,
+            num_blocks_per_group=1,
+            # Pinned once: per-transfer pinning fills torch's host cache, a second model copy.
+            use_stream=True,
+            low_cpu_mem_usage=False,
+        )
+    logger.info("Streaming %d blocks from host RAM onto %s", len(blocks), device)
+
+
 def block_stack(module: Any) -> Any:
     """A denoiser's stack of repeated blocks, found by shape rather than by name: the attribute is
     ``transformer_blocks`` in most diffusers models and ``blocks`` in some ports.

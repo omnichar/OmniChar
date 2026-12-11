@@ -135,7 +135,17 @@ def _provenance(manifest: dict[str, Any], arch: archs.TrainingArch, alpha: int) 
         "inline_steps": str(hp.get("steps", "")),
         "inline_resolution": str(hp.get("resolution", "")),
         "inline_scope": str(hp.get("loraScope", "")),
+        **_licence(arch.key),
     }
+
+
+def _licence(arch: str) -> dict[str, str]:
+    """The notice a derivative of a licensed base must carry wherever the file goes."""
+    if arch != archs.IDEOGRAM46:
+        return {}
+    from ..models.ideogram46.requirements import NOTICE
+
+    return {"modelspec.license": NOTICE}
 
 
 def _save_lora(
@@ -308,7 +318,7 @@ def train(manifest: dict[str, Any]) -> str | None:
     protocol.progress(0, steps, status=f"loading model ({plan})")
     print(_vram_note("VRAM after caching, before the base loads"), flush=True)
     transformer = models.load_transformer(
-        manifest["modelsDir"], arch.key, manifest["baseMode"], str(device), dtype, quant
+        manifest["modelsDir"], arch.key, manifest["baseMode"], str(device), dtype, quant, resolution
     )
     print(_vram_note("VRAM after the base loaded"), flush=True)
     transformer.requires_grad_(False)
@@ -355,7 +365,11 @@ def train(manifest: dict[str, Any]) -> str | None:
         transformer.set_gradient_checkpointing(True)
     lora_params = [p for p in transformer.parameters() if p.requires_grad]
     optimizer = _optimizer(lora_params, float(hp["learningRate"]))
-    transformer, optimizer = accelerator.prepare(transformer, optimizer)
+    # A block-swapped base keeps most of itself on the host; placing it whole would undo that.
+    swapping = getattr(transformer, "block_swap", None) is not None
+    transformer, optimizer = accelerator.prepare(
+        transformer, optimizer, device_placement=[not swapping, True]
+    )
 
     start = 0
     resume_from = manifest.get("resumeFrom")

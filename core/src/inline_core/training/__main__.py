@@ -42,11 +42,14 @@ def _message_for(error: Exception, manifest: dict[str, Any]) -> str:
     at = f" at {resolution}px" if resolution else ""
     # Krea 2 is 12.9B against Z-Image's 6B, so the honest advice is different: no resolution saves a
     # card that cannot hold the base at all.
-    floor = (
-        " Krea 2 is a 12.9B model - training it needs roughly 40GB of VRAM."
-        if manifest.get("arch") == "krea2"
-        else ""
-    )
+    floors = {
+        "krea2": " Krea 2 is a 12.9B model - training it needs roughly 40GB of VRAM.",
+        "ideogram-4.6": (
+            " Ideogram 4.6 already keeps what does not fit in system RAM, so close other programs"
+            " using the GPU, or pick the int8 base."
+        ),
+    }
+    floor = floors.get(str(manifest.get("arch")), "")
     return (
         f"Ran out of GPU memory training{at}. Lower the training resolution in the node's Adjust "
         f"panel (it drives peak VRAM far more than rank).{lower}{floor}"

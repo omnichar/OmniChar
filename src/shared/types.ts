@@ -736,11 +736,12 @@ export type TrainingArch =
   | 'minimax-h3'
   | 'ltx-2-5'
   | 'moss-image'
+  | 'ideogram-4.6'
 
 /**
- * Which shape an LTX-2.5 run trains in. `clip` learns a look and how it moves, from single clips.
- * `control` learns a transform from paired reference and target clips - upstream calls this an
- * IC-LoRA - so every dataset item needs a second clip wired to it as the reference.
+ * Which shape an LTX-2.5 or Ideogram 4.6 run trains in. `clip` learns from single items.
+ * `control` learns a transform from paired reference and target items (LTX's IC-LoRA, Ideogram's
+ * edit pairs), so every dataset item needs a second item wired to it as the reference.
  */
 export type TrainingMode = 'clip' | 'control'
 
@@ -780,6 +781,8 @@ export type TrainingBaseMode =
   | 'raw_bf16'
   | 'sft'
   | 'sft_bf16'
+  | 'bf16'
+  | 'int8'
 
 /**
  * Precision of the frozen base during training. The LoRA itself is always full precision, so `nf4`
@@ -824,9 +827,9 @@ export interface TrainingDataset {
   /** Token injected into every caption (the character/style trigger); may be empty. */
   triggerWord: string
   /**
-   * `clip` trains on one media file per item. `control` is LTX-2.5's IC-LoRA: every item also
-   * needs a reference clip, and the model learns the transform between the pair. Defaults to
-   * `clip`, so a dataset made before this existed keeps its meaning.
+   * `clip` trains on one media file per item. `control` (LTX-2.5's IC-LoRA, Ideogram's edit
+   * pairs) also needs a reference per item, and the model learns the transform between the pair.
+   * Defaults to `clip`, so a dataset made before this existed keeps its meaning.
    */
   mode: TrainingMode
   createdAt: number
@@ -898,7 +901,7 @@ export interface TrainingHyperparams {
    */
   clipWindow?: 'start' | 'end'
   /**
-   * Which shape an LTX-2.5 run trains in. Defaults to `clip`. It changes which Linears the adapter
+   * Which shape an LTX-2.5 or Ideogram 4.6 run trains in. Defaults to `clip`. It changes which Linears the adapter
    * reaches as well as what the dataset must hold, so it is a hyperparameter rather than a view.
    */
   trainingMode?: TrainingMode

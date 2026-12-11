@@ -97,21 +97,25 @@ def media_triples(root: Path) -> list[MediaTriple]:
     return out
 
 
+def image_triples(root: Path) -> list[MediaTriple]:
+    """Every still with the still it was edited from, where one sits beside it."""
+    return [
+        MediaTriple(media, caption, _reference_for(media, _IMAGE_SUFFIXES))
+        for media, caption in _pairs(root, _IMAGE_SUFFIXES)
+        if not _is_reference(media)
+    ]
+
+
 def _is_reference(media: Path) -> bool:
     return _REFERENCE_INFIX in media.suffixes[:-1] or media.stem.endswith(
         (_REFERENCE_INFIX, _REFERENCE_SUFFIX)
     )
 
 
-def _reference_for(media: Path) -> Path | None:
+def _reference_for(media: Path, suffixes: tuple[str, ...] = _VIDEO_SUFFIXES) -> Path | None:
     """The reference beside a target, in either naming convention."""
-    candidates = (
-        media.with_suffix(f"{_REFERENCE_INFIX}{suffix}") for suffix in _VIDEO_SUFFIXES
-    )
-    named = (
-        media.with_name(f"{media.stem}{_REFERENCE_SUFFIX}{suffix}")
-        for suffix in _VIDEO_SUFFIXES
-    )
+    candidates = (media.with_suffix(f"{_REFERENCE_INFIX}{suffix}") for suffix in suffixes)
+    named = (media.with_name(f"{media.stem}{_REFERENCE_SUFFIX}{suffix}") for suffix in suffixes)
     return next((c for c in (*candidates, *named) if c.exists()), None)
 
 

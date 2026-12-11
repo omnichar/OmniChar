@@ -11,4 +11,5 @@ export const ARCHS: { value: TrainingArch; label: string }[] = [
   // adapts the video branch, and this label sits in the Trainer.
   { value: 'ltx-2-5', label: 'LTX-2.5 (video)' },
   { value: 'moss-image', label: 'MOSS-Image' },
+  { value: 'ideogram-4.6', label: 'Ideogram 4.6' },
 ]

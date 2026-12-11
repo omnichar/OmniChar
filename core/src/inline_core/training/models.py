@@ -65,7 +65,15 @@ _ENV = {
         "vae": "INLINE_MOSS_VAE",
         "text_encoders": "INLINE_MOSS_TEXT_ENCODER",
     },
+    archs.IDEOGRAM46: {
+        "diffusion_models": "INLINE_IDEOGRAM46_MODEL",
+        "vae": "INLINE_IDEOGRAM46_VAE",
+        "text_encoders": "INLINE_IDEOGRAM46_TEXT_ENCODER",
+    },
 }
+
+#: Archs whose base is a ComfyUI int8 ConvRot or bf16 single file, chosen by base mode.
+_CONVROT_ARCHS = {archs.MOSS_IMAGE: "MOSS-Image", archs.IDEOGRAM46: "Ideogram 4.6"}
 
 
 @dataclass
@@ -149,13 +157,12 @@ def _resolve(arch: str, category: str, variant: Any = None) -> Any:
             return flux1_reqs.resolve_clip(None)
         return flux1_reqs.resolve_diffusion(None)
 
-    if arch == archs.MOSS_IMAGE:
-        from ..models.moss import requirements as moss_reqs
-
+    if arch in _CONVROT_ARCHS:
+        reqs = _convrot_requirements(arch)
         if category == "vae":
-            return moss_reqs.resolve_vae()
+            return reqs.resolve_vae()
         if category == "text_encoders":
-            return moss_reqs.resolve_text_encoder()
+            return reqs.resolve_text_encoder()
         return None  # the base comes from the base mode, never from a scan
 
     if arch == archs.KREA2:
@@ -401,6 +408,8 @@ _ACTIVATION_MB_PER_TOKEN = {
     archs.FLUX1: 0.6,
     # Measured: 6.5GB at 512px and 8.5GB at 1024px on the int8 base, rank 16.
     archs.MOSS_IMAGE: 0.7,
+    # Provisional, scaled from MOSS by block width until the calibration run measures it.
+    archs.IDEOGRAM46: 1.2,
 }
 
 #: Room left for the adapter, its 8-bit optimizer state and allocator slack.
@@ -442,12 +451,12 @@ def resolve_quant(
             )
         return Quantization.NONE
 
-    if arch == archs.MOSS_IMAGE:
-        return _moss_quant(base_quant, models_dir, base_mode, resolution)
+    if arch in _CONVROT_ARCHS:
+        return _convrot_quant(arch, base_quant, models_dir, base_mode, resolution)
     if base_quant == "int8":
         raise RuntimeError(
-            f"{arch} has no int8 training path; int8 ConvRot is MOSS-Image's. Set the base "
-            "precision back to auto."
+            f"{arch} has no int8 training path; int8 ConvRot is MOSS-Image's and Ideogram 4.6's. "
+            "Set the base precision back to auto."
         )
     if base_quant == "none":
         return Quantization.NONE
@@ -475,22 +484,25 @@ def resolve_quant(
     return Quantization.NONE if fits else Quantization.NF4
 
 
-def _moss_quant(base_quant: str, models_dir: str, base_mode: str, resolution: int) -> Any:
-    """MOSS-Image trains on int8 ConvRot or bf16; its reference model cannot run under NF4."""
+def _convrot_quant(
+    arch: str, base_quant: str, models_dir: str, base_mode: str, resolution: int
+) -> Any:
+    """Int8 ConvRot or bf16; these reference models read activation dtypes off their weights."""
     from ..device.policy import Quantization
     from ..models.comfy_int8 import is_int8_file
 
+    label = _CONVROT_ARCHS[arch]
     if base_quant == "nf4":
         raise RuntimeError(
-            "MOSS-Image has no 4-bit training path: its model picks activation dtypes from its "
-            "weights, which bitsandbytes stores as bytes. Use int8, which trains in about 6GB."
+            f"{label} has no 4-bit training path: its model picks activation dtypes from its "
+            "weights, which bitsandbytes stores as bytes. Use int8 instead."
         )
     if base_quant not in ("auto", "int8", "none"):
         raise RuntimeError(f"Unknown base quantization {base_quant!r}.")
-    if is_int8_file(_base_file(Path(models_dir), archs.MOSS_IMAGE, base_mode)):
+    if is_int8_file(_base_file(Path(models_dir), arch, base_mode)):
         if base_quant == "none":
             raise RuntimeError(
-                "This MOSS-Image base is the int8 ConvRot build, which has no full-precision "
+                f"This {label} base is the int8 ConvRot build, which has no full-precision "
                 "weights to train against. Pick a bf16 base, or set the base precision to auto."
             )
         return Quantization.INT8
@@ -501,8 +513,8 @@ def _moss_quant(base_quant: str, models_dir: str, base_mode: str, resolution: in
 
     if not torch.cuda.is_available():
         return Quantization.NONE
-    base = _base_size(models_dir, archs.MOSS_IMAGE, base_mode)
-    needed = base + _activation_bytes(archs.MOSS_IMAGE, resolution) + _MARGIN_BYTES
+    base = _base_size(models_dir, arch, base_mode)
+    needed = base + _activation_bytes(arch, resolution) + _MARGIN_BYTES
     fits = torch.cuda.get_device_properties(0).total_memory >= needed
     return Quantization.NONE if fits else Quantization.INT8
 
@@ -593,15 +605,15 @@ def _memory_totals() -> tuple[int, int]:
 
 
 def check_device(arch: str) -> None:
-    """Refuse MOSS-Image below Ampere: fp16 overflows it, and emulated bf16 would crawl."""
+    """Refuse a bf16-only arch below Ampere: fp16 overflows it, and emulated bf16 would crawl."""
     import torch
 
-    if arch != archs.MOSS_IMAGE or not torch.cuda.is_available():
+    if arch not in _CONVROT_ARCHS or not torch.cuda.is_available():
         return
     if torch.cuda.get_device_capability() < (8, 0):
         raise RuntimeError(
-            "MOSS-Image trains in bf16, which this GPU has no hardware for. Train it on an "
-            "Ampere or newer card; it still generates here."
+            f"{_CONVROT_ARCHS[arch]} trains in bf16, which this GPU has no hardware for. Train it "
+            "on an Ampere or newer card; it still generates here."
         )
 
 
@@ -646,7 +658,13 @@ def check_base_mappable(models_dir: str, arch: str, base_mode: str) -> None:
 
 
 def load_transformer(
-    models_dir: str, arch: str, base_mode: str, device: str, dtype: Any, quant: Any = None
+    models_dir: str,
+    arch: str,
+    base_mode: str,
+    device: str,
+    dtype: Any,
+    quant: Any = None,
+    resolution: int = 1024,
 ) -> Any:
     """The base transformer (frozen, optionally quantized), with a training adapter fused first."""
     from ..device.policy import Quantization
@@ -699,6 +717,10 @@ def load_transformer(
         from . import moss
 
         return moss.load_base(diffusion, device, dtype, quant)
+    if arch == archs.IDEOGRAM46:
+        from . import ideogram46
+
+        return ideogram46.load_base(diffusion, device, dtype, quant, resolution)
     if arch == archs.KREA2:
         return loaders.load_krea2_transformer(
             diffusion, dtype, quant, device=device, loras=loras
@@ -725,8 +747,8 @@ def _base_file(root: Path, arch: str, base_mode: str) -> str:
         return _flux1_base_file(root)
     if arch == archs.FLUX2:
         return _flux2_base_file(root, base_mode)
-    if arch == archs.MOSS_IMAGE:
-        return _moss_base_file(root, base_mode)
+    if arch in _CONVROT_ARCHS:
+        return _convrot_base_file(root, arch, base_mode)
     if arch != archs.KREA2:
         return _require(root, arch, "diffusion_models")
 
@@ -743,24 +765,33 @@ def _base_file(root: Path, arch: str, base_mode: str) -> str:
     return str(diffusion)
 
 
-def _moss_base_file(root: Path, base_mode: str) -> str:
-    """The MOSS-Image build a base mode names; the file is chosen, never scanned for."""
-    override = os.environ.get(_ENV[archs.MOSS_IMAGE]["diffusion_models"])
+def _convrot_requirements(arch: str) -> Any:
+    if arch == archs.IDEOGRAM46:
+        from ..models.ideogram46 import requirements as ideogram_reqs
+
+        return ideogram_reqs
+    from ..models.moss import requirements as moss_reqs
+
+    return moss_reqs
+
+
+def _convrot_base_file(root: Path, arch: str, base_mode: str) -> str:
+    """The build a base mode names; the file is chosen, never scanned for."""
+    env = _ENV[arch]["diffusion_models"]
+    override = os.environ.get(env)
     if override:
         if not Path(override).is_file():
-            raise RuntimeError(f"{_ENV[archs.MOSS_IMAGE]['diffusion_models']} names no file.")
+            raise RuntimeError(f"{env} names no file.")
         return override
-    from ..models.moss.requirements import TRAINING_BASES
-
-    name = TRAINING_BASES.get(base_mode)
+    reqs = _convrot_requirements(arch)
+    name = reqs.TRAINING_BASES.get(base_mode)
     if name is None:
-        raise RuntimeError(f"MOSS-Image has no base mode {base_mode!r}.")
+        raise RuntimeError(f"{_CONVROT_ARCHS[arch]} has no base mode {base_mode!r}.")
     path = root / "diffusion_models" / name
     if not path.is_file():
         raise RuntimeError(
             f"{name} is not under {root / 'diffusion_models'}. Download it from "
-            "Comfy-Org/MOSS-Image "
-            f"(or set {_ENV[archs.MOSS_IMAGE]['diffusion_models']})."
+            f"{reqs.COMFY_REPO} (or set {env})."
         )
     return str(path)
 

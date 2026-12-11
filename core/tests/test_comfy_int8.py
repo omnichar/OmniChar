@@ -74,6 +74,29 @@ def test_the_native_linear_matches_the_float_one(groupsize: int, bias: bool) -> 
     assert (got - want).norm() / want.norm() < 0.02
 
 
+@pytest.mark.parametrize("groupsize", [0, 256])
+def test_the_training_path_matches_autograd_through_the_dequantised_weight(groupsize: int) -> None:
+    torch.manual_seed(0)
+    q, scale = _comfy_quantize(torch.randn(96, 512, dtype=torch.float64), groupsize)
+    layer = L.ComfyInt8Linear(512, 96, True, Int8Spec(groupsize), torch.float64)
+    layer.qweight.copy_(q)
+    layer.weight_scale.copy_(scale)
+    layer.bias.copy_(torch.randn(96, dtype=torch.float64))  # type: ignore[union-attr]
+    x = torch.randn(3, 7, 512, dtype=torch.float64, requires_grad=True)
+    ref = x.detach().clone().requires_grad_()
+    grad = torch.randn(3, 7, 96, dtype=torch.float64)
+
+    got = layer(x)
+    got.backward(grad)
+    want = torch.nn.functional.linear(ref, layer.weight, layer.bias)
+    want.backward(grad)
+
+    assert x.grad is not None and ref.grad is not None
+    # fp32 scales and the grouped Hadamard leave ~3e-7 of rounding, so compare by norm
+    assert (got - want).norm() / want.norm() < 1e-6
+    assert (x.grad - ref.grad).norm() / ref.grad.norm() < 1e-6
+
+
 def test_full_precision_layers_take_the_dequantised_path_and_agree() -> None:
     weight = torch.randn(32, 256)
     q, scale = _comfy_quantize(weight, 256)

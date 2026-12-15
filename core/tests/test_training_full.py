@@ -97,6 +97,7 @@ def _tiny_arch() -> archs.TrainingArch:
         timestep=lambda sigma: sigma,
         target=lambda clean, noise: noise - clean,
         forward=lambda transformer, noisy, timestep, item: transformer(noisy),
+        export_prefix=archs.ARCHS[archs.MOSS_IMAGE].export_prefix,
     )
 
 
@@ -230,7 +231,8 @@ def test_the_export_is_the_base_layout_with_trained_weights(rig: Path, tmp_path:
 
     lora = Path(_manifest(tmp_path, 2, tmp_path / "c")["extractPath"])
     keys = safetensors_torch.load_file(str(lora)).keys()
-    assert "layers.0.proj.q.lora_A.weight" in keys and "layers.0.proj.o.lora_B.weight" in keys
+    assert "diffusion_model.layers.0.proj.q.lora_A.weight" in keys
+    assert "diffusion_model.layers.0.proj.o.lora_B.weight" in keys
     assert CheckpointReader(lora).metadata["inline_mode"] == "extracted"
 
 
@@ -400,10 +402,11 @@ def test_extraction_reproduces_a_low_rank_change(
     layers = extract.extract(archs.MOSS_IMAGE, str(base), str(tuned), 2, str(out), {})
     assert layers == 1
     lora = safetensors_torch.load_file(str(out))
-    up = lora["layers.0.proj.k.lora_B.weight"].float()
-    down = lora["layers.0.proj.k.lora_A.weight"].float()
+    stem = "diffusion_model.layers.0.proj.k"
+    up = lora[f"{stem}.lora_B.weight"].float()
+    down = lora[f"{stem}.lora_A.weight"].float()
     assert torch.allclose(up @ down, delta, atol=0.05 * delta.abs().max().item())
-    assert lora["layers.0.proj.k.alpha"].item() == 2.0
+    assert lora[f"{stem}.alpha"].item() == 2.0
 
 
 def test_randomized_low_rank_is_as_close_as_the_exact_svd() -> None:

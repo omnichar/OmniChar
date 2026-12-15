@@ -301,6 +301,52 @@ A worked example: [`skin-lora-krea-2-raw`](https://huggingface.co/inlineresearch
 trained here on Krea 2 RAW from the 26 pairs published as
 [`krea2-skin-lora`](https://huggingface.co/datasets/inlineresearch/krea2-skin-lora).
 
+## Fine-tune a base model
+
+A LoRA trains a small adapter beside a frozen base. A full fine-tune trains the base's own
+transformer weights and writes a new model, the same size as the one it started from. Reach for it
+when a high-rank LoRA still cannot hold a look, or when you want a house model that every prompt
+starts from with no adapter to load.
+
+Three models fine-tune: **Krea 2**, **MOSS-Image** and **Ideogram 4.6**. Each starts from its bf16
+base, because an int8 or 4-bit file has no full-precision weights to train. Krea 2 starts from RAW.
+
+![The Fine-tune a base model graph: Load Dataset with 10 captioned images, Caption, Fine-tune Model set to MOSS-Image, Graph and Extract LoRA, with the training settings open](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/finetune-graph.png)
+
+```
+[ Load Dataset ] --> [ Caption ] --> [ Fine-tune Model ] --> [ Graph ]
+                                             |
+                                             +--> [ Extract LoRA ]
+```
+
+Add **Fine-tune a base model (graph)** from the Training section of the Add node menu, or add a
+**Fine-tune Model** node on its own. A Train LoRA node always trains a LoRA. The finished model is
+written to `models/diffusion_models/`, so the model's Generate node lists it under **Diffusion
+model**. **Extract LoRA** then saves the change as a rank 64 LoRA (about 0.3GB on Krea 2) that you
+can share or load on another build of the same model.
+
+<!-- Mirrors TRAINING.md#full-fine-tune-benchmark-results and full_vram.py; change all three together. -->
+
+| Model        | Base              | VRAM needed at 1024px |
+| ------------ | ----------------- | --------------------- |
+| Krea 2       | RAW, bf16         | 64GB                  |
+| Ideogram 4.6 | dev, bf16         | 48GB                  |
+| MOSS-Image   | SFT or Base, bf16 | 24GB                  |
+
+Each minimum comes from a measured run, see the
+[benchmark results](TRAINING.md#full-fine-tune-benchmark-results). A run uses one GPU, and the Run
+button stays off, with the reason, on a card below the minimum. The defaults are learning rate
+1e-5 (2e-6 for Ideogram 4.6), 2000 steps at 1024px, 100 warmup steps and gradient clipping at 1.0, training the transformer
+blocks with embeddings and norms frozen.
+
+Ideogram 4.6 is released under a non-commercial licence, and a fine-tune of it is a derivative: the
+file carries the licence notice in its metadata, so keep it there if you share the model.
+
+To try it, the 26 image and caption pairs in
+[`inlineresearch/krea2-skin-lora`](https://huggingface.co/datasets/inlineresearch/krea2-skin-lora)
+import straight into a dataset. [TRAINING.md](TRAINING.md#full-fine-tune) covers the memory recipe,
+checkpoints and every setting.
+
 ## Generate
 
 Drop a model node, wire a prompt, hit Run. One node, no loader or sampler wiring. Either put a

@@ -7,11 +7,23 @@ backend; every channel is handled natively (the former proxy to the legacy Node 
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 #: A native channel handler: receives the positional args list, returns the value to wrap in Ok.
 Handler = Callable[[list[Any]], Awaitable[Any]]
+
+
+def json_safe(value: Any) -> Any:
+    """Non-finite floats as None: Starlette refuses NaN with a bare 500, and browsers reject it."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}  # pyright: ignore[reportUnknownVariableType]
+    if isinstance(value, list | tuple):
+        return [json_safe(item) for item in value]  # pyright: ignore[reportUnknownVariableType]
+    return value
 
 
 class RpcRouter:
@@ -45,7 +57,7 @@ class RpcRouter:
         if handler is None:
             return {"ok": False, "error": f"No handler registered for channel {channel!r}."}
         try:
-            return {"ok": True, "value": await handler(args)}
+            return {"ok": True, "value": json_safe(await handler(args))}
         except Exception as error:  # noqa: BLE001 - Result envelope: errors never cross raw
             return {"ok": False, "error": str(error)}
 
@@ -74,6 +86,6 @@ class EventBroadcaster:
         self._subscribers.discard(queue)
 
     def broadcast(self, channel: str, payload: Any) -> None:
-        frame = {"channel": channel, "payload": payload}
+        frame = {"channel": channel, "payload": json_safe(payload)}
         for queue in self._subscribers:
             queue.put_nowait(frame)

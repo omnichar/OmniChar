@@ -8,6 +8,7 @@ from typing import Any
 
 from ...errors import ComponentError
 from ..comfy_int8 import MARKER_SUFFIX
+from ..export_plan import Export, Source, invert
 
 #: ComfyUI writes its own int8 attention opt-in per block; we run the reference SDPA instead.
 _DROPPED_SUFFIXES = (".comfy_attention.config",)
@@ -137,3 +138,16 @@ def rows_of(tensor: Any, part: int, parts: int, key: str) -> Any:
         raise ComponentError(f"{key} has {rows} rows, which do not split into {parts}.")
     step = rows // parts
     return tensor[part * step : (part + 1) * step]
+
+
+def model_sources(keys: Iterable[str]) -> dict[str, Source]:
+    """``source_index`` in the shared shape the trainer's export and LoRA extraction read."""
+    return {
+        name: Source((key,), part, parts)
+        for name, (key, part, parts) in source_index(keys).items()
+    }
+
+
+def export_plan(keys: Iterable[str]) -> dict[str, Export]:
+    """The inverse of ``source_index``: a fused q/k/v key is its three model tensors again."""
+    return invert(model_sources(keys))

@@ -355,6 +355,26 @@ export function WandIcon({ className }: { className?: string }): React.JSX.Eleme
   )
 }
 
+/** Target - the Fine-tune Model node, which dials a whole base model in. */
+export function TargetIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <Icon className={className}>
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="6" />
+      <circle cx="12" cy="12" r="2" />
+    </Icon>
+  )
+}
+
+/** Funnel - the Extract LoRA node, which distils a fine-tune down to an adapter. */
+export function FunnelIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <Icon className={className}>
+      <path d="M22 3H2l8 9.46V19l4 2v-8.54Z" />
+    </Icon>
+  )
+}
+
 /** Sparkles - the character nodes (`icon:"sparkles"`). */
 export function SparkleIcon({ className }: { className?: string }): React.JSX.Element {
   return (

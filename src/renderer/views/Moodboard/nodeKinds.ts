@@ -1,4 +1,5 @@
 /** The Add-menu node kinds, and how each one reaches a renderer. */
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
 
 export const ADD_NODE_KINDS = [
   'load',
@@ -11,9 +12,12 @@ export const ADD_NODE_KINDS = [
   'train/dataset',
   'train/caption',
   'train/lora',
+  TRAIN_FULL_NODE,
+  EXTRACT_LORA_NODE,
   'train/loss',
   'log/tail',
   'resource',
+  'template/finetune',
 ] as const
 
 /** The node kinds the Add menu can create (Text has its own toolbar tool, so it's not here). */
@@ -28,6 +32,7 @@ export const EXPLICIT_RENDER_KINDS: ReadonlySet<string> = new Set([
   'trim',
   'prompt',
   'controlSpace',
+  'template/finetune',
 ])
 
 /**
@@ -39,6 +44,8 @@ export const BY_ID_TYPES: ReadonlySet<string> = new Set([
   'train/dataset',
   'train/caption',
   'train/lora',
+  TRAIN_FULL_NODE,
+  EXTRACT_LORA_NODE,
   'train/loss',
   'log/tail',
   'resource',

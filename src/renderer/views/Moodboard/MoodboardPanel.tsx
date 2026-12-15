@@ -1,3 +1,4 @@
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
@@ -69,6 +70,9 @@ import { TrainDatasetNode } from '../Trainer/nodes/TrainDatasetNode'
 import { CaptionNode } from '../Trainer/nodes/CaptionNode'
 import { TrainerNode } from '../Trainer/nodes/TrainerNode'
 import { LossGraphNode } from '../Trainer/nodes/LossGraphNode'
+import { FinetuneNode } from '../Trainer/nodes/FinetuneNode'
+import { ExtractLoraNode } from '../Trainer/nodes/ExtractLoraNode'
+import { FINETUNE_TEMPLATE } from '../Trainer/finetuneTemplate'
 import { LoggerNode } from './nodes/LoggerNode'
 import { TrimNode } from './nodes/TrimNode'
 import { LoaderNode } from './nodes/LoaderNode'
@@ -149,6 +153,8 @@ const nodeTypes: NodeTypes = {
   'train/dataset': TrainDatasetNode,
   'train/caption': CaptionNode,
   'train/lora': TrainerNode,
+  [TRAIN_FULL_NODE]: FinetuneNode,
+  [EXTRACT_LORA_NODE]: ExtractLoraNode,
   'train/loss': LossGraphNode,
   'log/tail': LoggerNode,
 }
@@ -794,9 +800,14 @@ function Board(): React.JSX.Element {
       case 'controlSpace':
         void addControlSpace(m.flowX, m.flowY)
         break
+      case 'template/finetune':
+        void buildGraphFromRecipe(FINETUNE_TEMPLATE, { x: m.flowX, y: m.flowY })
+        break
       case 'train/dataset':
       case 'train/caption':
       case 'train/lora':
+      case TRAIN_FULL_NODE:
+      case EXTRACT_LORA_NODE:
       case 'train/loss':
       case 'log/tail':
         void addTrainingNode(kind, m.flowX, m.flowY)

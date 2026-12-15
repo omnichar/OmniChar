@@ -10,12 +10,17 @@ from typing import Any
 
 #: The exact checkpoint the trainer writes (`_save_checkpoint`), plus a snapshot for a warm start.
 RESUME_FILES = ("adapter.safetensors", "optimizer.pt", "rng.pt", "step.json")
+#: A full fine-tune's checkpoint swaps the adapter for the whole transformer (`training/full.py`).
+FULL_RESUME_FILES = ("model.safetensors", "optimizer.pt", "rng.pt", "step.json")
+_ALL_RESUME_FILES = frozenset(RESUME_FILES + FULL_RESUME_FILES)
 INIT_FILE = "init.safetensors"
 
 # Ceilings well above the largest real file (an H3 optimizer state is about 2 GB).
 _LIMITS = {
     "adapter.safetensors": 4 << 30,
-    "optimizer.pt": 16 << 30,
+    # Krea 2 in bf16 is 26GB; its 8-bit optimizer state is about the same again.
+    "model.safetensors": 40 << 30,
+    "optimizer.pt": 40 << 30,
     "rng.pt": 1 << 20,
     "step.json": 1 << 10,
     INIT_FILE: 4 << 30,
@@ -39,7 +44,7 @@ def stage_dir(project_folder: Path, stage_id: str) -> Path:
 
 def checkpoint_file(checkpoint_dir: Path, name: str) -> Path:
     """One file of a run's latest checkpoint, by its fixed name only."""
-    if name not in RESUME_FILES:
+    if name not in _ALL_RESUME_FILES:
         raise ResumeStageError("Not a resume file.")
     return checkpoint_dir / name
 
@@ -75,10 +80,12 @@ def apply_stage(
     if not stage_id:
         return {}
     folder = stage_dir(project_folder, stage_id)
-    if all((folder / name).is_file() for name in ("adapter.safetensors", "optimizer.pt")):
+    for files in (RESUME_FILES, FULL_RESUME_FILES):
+        if not all((folder / name).is_file() for name in (files[0], "optimizer.pt")):
+            continue
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
         # Into the run's own folder, so the trainer's existing resume path reads them unchanged.
-        for name in RESUME_FILES:
+        for name in files:
             if (folder / name).is_file():
                 shutil.copyfile(folder / name, checkpoint_dir / name)
         return {"resumeFrom": str(checkpoint_dir)}

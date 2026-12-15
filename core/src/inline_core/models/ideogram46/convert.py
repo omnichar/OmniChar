@@ -8,6 +8,7 @@ from typing import Any
 
 from ...errors import ComponentError
 from ..comfy_int8 import MARKER_SUFFIX
+from ..export_plan import Export, Source, invert
 
 #: ComfyUI's per-block int8 attention opt-in; we run the reference SDPA instead.
 DROPPED_SUFFIXES = (".comfy_attention.config",)
@@ -123,3 +124,13 @@ def source_index(keys: Iterable[str]) -> dict[str, list[str]]:
             raise ComponentError(f"{stem}.attention is missing part of its split q/k/v.")
         index[f"{stem}.attention.qkv.weight"] = [parts[p] for p in _SPLIT_QKV]
     return index
+
+
+def model_sources(keys: Iterable[str]) -> dict[str, Source]:
+    """``source_index`` in the shared shape the trainer's export and LoRA extraction read."""
+    return {name: Source(tuple(found)) for name, found in source_index(keys).items()}
+
+
+def export_plan(keys: Iterable[str]) -> dict[str, Export]:
+    """The inverse of ``source_index``: a split base gets its q/k/v rows back from the fused one."""
+    return invert(model_sources(keys))

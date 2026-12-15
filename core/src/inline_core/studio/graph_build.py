@@ -19,12 +19,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL, training_type
 from . import frames as fr
 from . import moodboard as mb
 from .assets import AUDIO_SUFFIXES
 
 #: Item types whose input edges the outer pass resolves. Everything else is a frozen source.
-_WIRED_TYPES = ("core", "train/caption", "train/lora")
+_WIRED_TYPES = ("core", "train/caption", "train/lora", TRAIN_FULL)
 
 
 def _source_output_port(
@@ -157,11 +158,23 @@ def _item_to_node(
                 "captioner": data.get("captioner") or "",
             },
         }
-    if item["type"] == "train/lora":
+    if item["type"] in ("train/lora", TRAIN_FULL):
+        mode = {"trainingType": training_type(item["type"])}
         return {
             "id": item["id"],
-            "type": "train/lora",
-            "params": {"hyperparams": data.get("hyperparams") or {}},
+            "type": item["type"],
+            "params": {"hyperparams": {**(data.get("hyperparams") or {}), **mode}},
+        }
+    # A run id, not an edge: an edge puts the fine-tune in the closure and Extract would retrain it.
+    if item["type"] == TRAIN_EXTRACT:
+        return {
+            "id": item["id"],
+            "type": TRAIN_EXTRACT,
+            "params": {
+                "rank": int(data.get("rank") or 64),
+                "output_name": str(data.get("outputName") or ""),
+                "run_id": _wired_run(item["id"], connectors, by_id, TRAIN_FULL),
+            },
         }
     if item["type"] == "prompt":
         text = data.get("promptText") or ""
@@ -285,6 +298,18 @@ def _apply_facing_hints(nodes: list[dict[str, Any]], by_id: dict[str, dict[str, 
             }
         )
         inputs["prompt"] = [{"from": derived_id, "output": "text"}]
+
+
+def _wired_run(
+    item_id: str, connectors: list[dict[str, Any]], by_id: dict[str, dict[str, Any]], kind: str
+) -> str:
+    """The run id of the last ``kind`` node wired into ``item_id``, or "" when none has run."""
+    run = ""
+    for c in connectors:
+        source = by_id.get(c["fromItemId"]) if c["toItemId"] == item_id else None
+        if source is not None and source["type"] == kind:
+            run = str((source.get("data") or {}).get("runId") or "")
+    return run
 
 
 def _upstream_closure(target: str, connectors: list[dict[str, Any]]) -> set[str]:

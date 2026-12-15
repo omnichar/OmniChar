@@ -23,6 +23,7 @@ from ...graph.runners import NodeResult, NodeRunner
 from ...graph.schema import Node, PortKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
+from ...training.full_vram import LORA
 from ..pipeline_runtime import progress_event
 
 logger = logging.getLogger("inline_core.training")
@@ -31,8 +32,8 @@ logger = logging.getLogger("inline_core.training")
 POLL_SECONDS = 1.0
 
 #: Statuses a run can end on. `interrupted` is terminal for the graph but resumable for the user.
-_DONE = "done"
-_TERMINAL = (_DONE, "failed", "cancelled", "interrupted")
+DONE = "done"
+_TERMINAL = (DONE, "failed", "cancelled", "interrupted")
 
 
 @dataclass
@@ -115,15 +116,18 @@ TRAIN_LORA = NodeDescriptor(
 def register_training_nodes(
     registry: Any, training: Any, on_bound: Callable[[str, str], None] | None = None
 ) -> TrainingBridge:
-    """Register the three executable training nodes. Returns the bridge for the server to bind."""
+    """Register the executable training nodes. Returns the bridge for the server to bind."""
     bridge = TrainingBridge(training, on_bound)
     registry.register(LOAD_DATASET, LoadDatasetRunner(bridge))
     registry.register(CAPTION, CaptionRunner(bridge))
     registry.register(TRAIN_LORA, TrainLoraRunner(bridge))
+    from .full_runner import register_full_nodes
+
+    register_full_nodes(registry, bridge)
     return bridge
 
 
-def _first(values: list[Any] | None) -> Any:
+def first_input(values: list[Any] | None) -> Any:
     return values[0] if values else None
 
 
@@ -151,7 +155,7 @@ class CaptionRunner(NodeRunner):
         self._bridge = bridge
 
     def run(self, node: Node, inputs: dict[str, list[Any]], ctx: ExecutionContext) -> NodeResult:
-        dataset = _first(inputs.get("dataset"))
+        dataset = first_input(inputs.get("dataset"))
         if not isinstance(dataset, Dataset):
             raise ComponentError("Caption needs a dataset.")
         overwrite = bool(node.params.get("overwrite", False))
@@ -175,10 +179,10 @@ class TrainLoraRunner(NodeRunner):
         self._bridge = bridge
 
     def run(self, node: Node, inputs: dict[str, list[Any]], ctx: ExecutionContext) -> NodeResult:
-        dataset = _first(inputs.get("dataset"))
+        dataset = first_input(inputs.get("dataset"))
         if not isinstance(dataset, Dataset):
             raise ComponentError("Train LoRA needs a dataset.")
-        hyperparams = dict(node.params.get("hyperparams") or {})
+        hyperparams = {**dict(node.params.get("hyperparams") or {}), "trainingType": LORA}
         service = self._bridge.training
 
         run = self._bridge.call(service.start, dataset.id, hyperparams)
@@ -191,7 +195,7 @@ class TrainLoraRunner(NodeRunner):
         state = self._await_run(node, ctx, run_id)
 
         status = str(state.get("status") or "")
-        if status != _DONE:
+        if status != DONE:
             raise ComponentError(
                 str(state.get("error") or "") or f"Training {status or 'did not finish'}."
             )

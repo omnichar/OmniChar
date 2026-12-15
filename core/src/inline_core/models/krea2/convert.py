@@ -14,10 +14,11 @@ Torch-free apart from the tensors handed in, so it is cheap to import and easy t
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from ...errors import ComponentError
+from ..export_plan import Export, Source, invert
 
 #: Root-anchored renames, longest-first so ``txtmlp.0.scale`` wins over the ``txtmlp.1.`` prefix.
 _ROOT: tuple[tuple[str, str], ...] = (
@@ -137,3 +138,13 @@ def _numel(shape: tuple[int, ...]) -> int:
     for dim in shape:
         total *= dim
     return total
+
+
+def model_sources(keys: Iterable[str]) -> dict[str, Source]:
+    """Diffusers name -> the reference key it renames, in the shape the trainer's export reads."""
+    return {convert_key(key): Source((key,)) for key in keys}
+
+
+def export_plan(keys: Iterable[str]) -> dict[str, Export]:
+    """The inverse rename; ``mod.lin``'s flat shape is restored from the base header on write."""
+    return invert(model_sources(keys))

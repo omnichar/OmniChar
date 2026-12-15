@@ -953,6 +953,33 @@ def create_app(
             return FileResponse(target, filename=target.name, media_type="application/octet-stream")
 
         @app.get(
+            "/download/model/{run_id}",
+            tags=["Media & downloads"],
+            summary="Download fine-tuned model",
+            response_class=FileResponse,
+            responses=file_responses(),
+        )
+        async def download_model(run_id: str) -> Response:
+            # The path comes from the run row alone; nothing the caller sends names a file.
+            from ..config import finetuned_models_dir, models_dir
+            from ..studio import training_store as ts
+
+            try:
+                run = ts.get_run(studio_store.conn(), run_id)
+            except Exception:  # noqa: BLE001 - an unknown run id is a 404, not a 500
+                return Response("Not found", status_code=404)
+            recorded = (run.get("outputModelPath") or "") if run else ""
+            if not recorded:
+                return Response("This run has no fine-tuned model yet", status_code=404)
+            root = finetuned_models_dir().resolve()
+            target = (models_dir() / recorded).resolve()
+            if root != target.parent or target.suffix != ".safetensors":
+                return Response("Forbidden", status_code=403)
+            if not target.is_file():
+                return Response("Not found", status_code=404)
+            return FileResponse(target, filename=target.name, media_type="application/octet-stream")
+
+        @app.get(
             "/download/character/{name}",
             tags=["Media & downloads"],
             summary="Download character",

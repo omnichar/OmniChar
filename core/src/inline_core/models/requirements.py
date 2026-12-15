@@ -143,3 +143,40 @@ def _optional(provider: object | None, name: str, fallback: Any) -> Any:
         return hook()
     except Exception:  # noqa: BLE001 - a provider must never break the model list
         return fallback
+
+
+def picked_file(
+    category: str, chosen: object, *, allow_dir: bool = False, missing_is_error: bool = True
+) -> Path | None:
+    """The file a dropdown names under ``category``, or None when nothing was picked."""
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    from ..config import models_dir
+    from ..errors import ComponentError
+
+    name = str(chosen or "").strip()
+    if not name:
+        return None
+    rel = PurePosixPath(name.replace("\\", "/"))
+    # A dropdown value is client input, so it may name a file under its category and nothing else.
+    if rel.is_absolute() or PureWindowsPath(name).drive or ".." in rel.parts:
+        raise ComponentError(f"{name!r} is not a file name in models/{category}.")
+    path = models_dir() / category / rel
+    if not (path.exists() if allow_dir else path.is_file()):
+        if not missing_is_error:
+            return None
+        # Falling back to another file would render with a model the node does not name.
+        raise ComponentError(
+            f"{name} is not in models/{category}. Pick another file from the node's dropdown."
+        )
+    return path
+
+
+def resolves(resolve: Any) -> bool:
+    """Whether a component resolves, counting a stale dropdown pick as missing for the popup."""
+    from ..errors import ComponentError
+
+    try:
+        return resolve() is not None
+    except ComponentError:
+        return False

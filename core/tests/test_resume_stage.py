@@ -67,6 +67,16 @@ def test_an_exact_stage_becomes_the_runs_own_checkpoint(tmp_path: Path) -> None:
     assert (ckpt / "optimizer.pt").read_bytes() == b"optimizer.pt"
 
 
+def test_a_full_fine_tune_stage_resumes_from_the_whole_model(tmp_path: Path) -> None:
+    for name in ("model.safetensors", "optimizer.pt", "rng.pt", "step.json"):
+        _write(tmp_path, name, name.encode())
+    ckpt = tmp_path / "run" / "checkpoints"
+    assert apply_stage(tmp_path, {"resumeStage": STAGE}, ckpt) == {"resumeFrom": str(ckpt)}
+    assert (ckpt / "model.safetensors").read_bytes() == b"model.safetensors"
+    assert not (ckpt / "adapter.safetensors").exists()
+    assert checkpoint_file(ckpt, "model.safetensors") == ckpt / "model.safetensors"
+
+
 def test_a_snapshot_stage_is_a_warm_start_from_its_step(tmp_path: Path) -> None:
     _write(tmp_path, "init.safetensors", b"weights")
     keys = apply_stage(tmp_path, {"resumeStage": STAGE, "startStep": 1250}, tmp_path / "c")

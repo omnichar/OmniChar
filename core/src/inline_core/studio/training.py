@@ -16,17 +16,18 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import shutil
 import sys
 import time
-import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from ..config import lora_output_path, models_dir, trained_loras_dir
+from ..training import full_vram
 from ..training.dataset import (
     is_reference_name,
     reference_for_name,
@@ -36,6 +37,8 @@ from . import training_store as ts
 from .activity import ActivityRun
 from .dataset_import import folder_captions, pair_captions, read_metadata, walk_files
 from .resume_stage import apply_stage
+from .training_full import FullRuns, file_bytes, unique_output
+from .training_full import check_request as check_full_request
 from .training_live import LiveRun
 
 _CAPTION_EXT = ".txt"
@@ -58,16 +61,19 @@ def _safe(name: str) -> str:
     return re.sub(r"[^\w.-]+", "_", name).strip("_") or "lora"
 
 
+def _finite(value: Any) -> float | None:
+    """A reported number, or None when it is missing, a bool, NaN or infinite."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
 def _unique_lora_name(loras: Path, stem: str) -> str:
     """`<stem>.safetensors` as recorded (see `lora_output_path`), suffixed -2, -3… if that file
     already exists. Retraining under the same name shouldn't silently overwrite a LoRA the user may
     already be generating with."""
-    if not (loras / f"{stem}.safetensors").exists():
-        return lora_output_path(f"{stem}.safetensors")
-    for n in range(2, 1000):
-        if not (loras / f"{stem}-{n}.safetensors").exists():
-            return lora_output_path(f"{stem}-{n}.safetensors")
-    return lora_output_path(f"{stem}-{uuid.uuid4().hex[:6]}.safetensors")
+    return unique_output(loras, stem, lora_output_path)
 
 
 def _subprocess_env(gpu_ids: Sequence[int]) -> dict[str, str]:
@@ -105,6 +111,7 @@ class Training:
         self._done_listeners: list[Any] = []
         #: Whether each admitted run is a resume, kept because it is decided before the wait.
         self._resume_flags: dict[str, bool] = {}
+        self._full = FullRuns(self)
         self._cancelled: set[str] = set()
         #: Whether a checkpoint review holds the card, so start can refuse rather than contend.
         self._gpu_guard: Any = None
@@ -336,6 +343,7 @@ class Training:
             **run,
             "finalLoss": summary.get("finalLoss"),
             "trainedMs": summary.get("trainedMs"),
+            "outputModelBytes": file_bytes(run.get("outputModelPath")),
         }
 
     def _read_summary(self, run_id: str) -> dict[str, Any]:
@@ -767,6 +775,9 @@ class Training:
             self._on_output()
         return rel
 
+    def extract_lora(self, run_id: str, rank: int) -> dict[str, Any]:
+        return self._full.extract_lora(run_id, rank)
+
     def cancel(self, run_id: str) -> None:
         proc = self._active.get(run_id)
         if proc is not None:
@@ -881,13 +892,13 @@ class Training:
         event: dict[str, Any] = {
             "runId": run_id, "fraction": fraction, "step": step, "totalSteps": total or 0,
         }
-        loss = msg.get("loss") if isinstance(msg.get("loss"), int | float) else None
-        vram = msg.get("vram") if isinstance(msg.get("vram"), int | float) else None
+        loss = _finite(msg.get("loss"))
+        vram = _finite(msg.get("vram"))
         self._live.setdefault(run_id, LiveRun()).on_progress(step, loss, vram)
-        if isinstance(msg.get("loss"), int | float):
-            event["loss"] = float(msg["loss"])
+        if loss is not None:
+            event["loss"] = loss
             # The mean of the last 50 steps: one step's loss is too noisy to stand for the run.
-            self._losses[run_id] = [*self._losses.get(run_id, [])[-49:], float(msg["loss"])]
+            self._losses[run_id] = [*self._losses.get(run_id, [])[-49:], loss]
         if status:
             event["status"] = status
         self._events.broadcast("events:trainingProgress", event)
@@ -919,6 +930,9 @@ class Training:
                 )
             return
         if saw_done and code == 0 and (models_dir() / output_rel).is_file():
+            if self._full.is_full(run_id):
+                self._full.finish(run_id, output_rel)
+                return
             self._persist(
                 run_id, {"status": "done", "progressFraction": 1.0, "outputLoraPath": output_rel}
             )
@@ -950,6 +964,10 @@ class Training:
         """Export the dataset + write the run manifest. Returns (manifest path, loras-rel path)."""
         conn, folder = self._conn(), self._store.folder()
         run = ts.get_run(conn, run_id)
+        hp = run["hyperparams"]
+        full_run = full_vram.is_full(hp)
+        if full_run:
+            check_full_request(hp)  # before the dataset export, the slow part of preparing
         dataset = ts.get_dataset(conn, run["datasetId"])
         items = ts.list_items(conn, run["datasetId"])
         if not items:
@@ -988,6 +1006,10 @@ class Training:
             output_rel = _unique_lora_name(loras, chosen)
         else:
             output_rel = lora_output_path(f"{_safe(run['name'])}-{run_id[:8]}.safetensors")
+        extract_rel: str | None = None
+        if full_run:
+            stem = chosen if chosen and chosen != "lora" else f"{_safe(run['name'])}-{run_id[:8]}"
+            output_rel, extract_rel = self._full.outputs(run_id, hp, stem, loras)
         resume_from = str(checkpoint_dir) if resume else None
         # A fresh run may still start from a checkpoint another pod staged for it.
         staged = {} if resume else apply_stage(folder, run["hyperparams"], checkpoint_dir)
@@ -997,6 +1019,7 @@ class Training:
             "datasetDir": str(dataset_dir),
             "checkpointDir": str(checkpoint_dir),
             "outputPath": str(models_dir() / output_rel),
+            "extractPath": str(models_dir() / extract_rel) if extract_rel else None,
             "resumeFrom": resume_from,
             # Beside the project, not inside the run: the dataset is re-exported per run, so a
             # cache under workingDir would be thrown away by the very resume it exists to serve.

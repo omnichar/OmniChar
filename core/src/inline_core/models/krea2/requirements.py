@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 from ...config import models_dir
-from ..requirements import ModelComponent
+from ..requirements import ModelComponent, picked_file, resolves
 
 #: ComfyUI's repackaged Krea 2 weights. Only the bf16 builds are loadable here - the fp8 / int8 /
 #: nvfp4 files carry ComfyUI-specific scale tensors (see `convert.is_quantized_checkpoint`).
@@ -82,11 +82,9 @@ def resolve_diffusion(variant: str, params: dict[str, object] | None = None) -> 
     """The Krea 2 transformer file for this node: the dropdown pick, the env override, the exact
     recommended file, else any krea2 file matching the variant. A user holding both RAW and Turbo
     must get the one their node asks for, so a name that mentions the *other* variant is skipped."""
-    chosen = str((params or {}).get("model") or "").strip()
-    if chosen:
-        picked = models_dir() / "diffusion_models" / chosen
-        if picked.is_file():
-            return picked
+    picked = picked_file("diffusion_models", (params or {}).get("model"))
+    if picked is not None:
+        return picked
     env = _env_path("diffusion")
     if env is not None:
         return env
@@ -110,11 +108,7 @@ def resolve_depth_control(params: dict[str, object] | None = None) -> Path | Non
     if env:
         path = Path(env)
         return path if path.exists() else None
-    chosen = str((params or {}).get("depth_controlnet") or "").strip()
-    if not chosen:
-        return None
-    picked = models_dir() / "controlnet" / chosen
-    return picked if picked.is_file() else None
+    return picked_file("controlnet", (params or {}).get("depth_controlnet"))
 
 
 def auto_depth_control() -> Path | None:
@@ -168,11 +162,9 @@ def _resolve_shared(
     """A component both Krea 2 nodes share. Unlike Z-Image this never falls back to "any file in the
     folder": the folders also hold Z-Image's VAE and encoder, and picking one of those would fail
     deep inside the load rather than in the popup."""
-    chosen = str((params or {}).get(kind) or "").strip()
-    if chosen:
-        picked = models_dir() / category / chosen
-        if picked.is_file():
-            return picked
+    picked = picked_file(category, (params or {}).get(kind))
+    if picked is not None:
+        return picked
     env = _env_path(kind)
     if env is not None:
         return env
@@ -193,7 +185,7 @@ def krea2_requirements(
             id="diffusion",
             label=f"Diffusion model ({variant.upper()})",
             category="diffusion_models",
-            present=resolve_diffusion(variant, params) is not None,
+            present=resolves(lambda: resolve_diffusion(variant, params)),
             filename=diffusion_file,
             repo=COMFY_REPO,
             repo_file=f"diffusion_models/{diffusion_file}",
@@ -202,7 +194,7 @@ def krea2_requirements(
             id="text_encoder",
             label="Text encoder (Qwen3-VL 4B)",
             category="text_encoders",
-            present=resolve_text_encoder(params) is not None,
+            present=resolves(lambda: resolve_text_encoder(params)),
             filename=TEXT_ENCODER_FILE,
             repo=COMFY_REPO,
             repo_file=f"text_encoders/{TEXT_ENCODER_FILE}",
@@ -211,7 +203,7 @@ def krea2_requirements(
             id="vae",
             label="VAE (Qwen-Image)",
             category="vae",
-            present=resolve_vae(params) is not None,
+            present=resolves(lambda: resolve_vae(params)),
             filename=VAE_FILE,
             repo=VAE_REPO,
             repo_file=VAE_REPO_FILE,

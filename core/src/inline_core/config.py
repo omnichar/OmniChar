@@ -72,6 +72,19 @@ def lora_output_path(file_name: str) -> str:
     return f"loras/{file_name}"
 
 
+def finetuned_models_dir() -> Path:
+    """Where a fine-tune writes its model: `INLINE_FINETUNED_MODELS_DIR`, else diffusion_models."""
+    env = os.environ.get("INLINE_FINETUNED_MODELS_DIR")
+    return Path(env).expanduser() if env else models_dir() / "diffusion_models"
+
+
+def finetuned_output_path(file_name: str) -> str:
+    """How a fine-tuned model is recorded, by the same rule as `lora_output_path`."""
+    if os.environ.get("INLINE_FINETUNED_MODELS_DIR"):
+        return str(finetuned_models_dir() / file_name)
+    return f"diffusion_models/{file_name}"
+
+
 def characters_dir() -> Path:
     """Where `.char` files are written. `INLINE_CHARACTERS_DIR`, else `<models dir>/characters`."""
     # Separate from the models root because a shared one would hand every user's characters to all.

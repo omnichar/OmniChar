@@ -14,6 +14,7 @@ import time
 import uuid
 from typing import Any
 
+from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL
 from . import frames as fr
 
 _ITEM_COLUMNS = (
@@ -268,6 +269,20 @@ def add_trainer(conn: sqlite3.Connection, x: float, y: float) -> dict[str, Any]:
         conn, item_type=TRAIN_LORA, x=x, y=y, width=420, height=340,
         # `runId` is persisted so the node rebinds to its run after a reload and can still Resume.
         data={"datasetId": None, "runId": None, "hyperparams": {}},
+    )
+
+
+def add_finetune(conn: sqlite3.Connection, x: float, y: float) -> dict[str, Any]:
+    return _insert_item(
+        conn, item_type=TRAIN_FULL, x=x, y=y, width=420, height=340,
+        data={"datasetId": None, "runId": None, "hyperparams": {"trainingType": "full"}},
+    )
+
+
+def add_extract_lora(conn: sqlite3.Connection, x: float, y: float) -> dict[str, Any]:
+    return _insert_item(
+        conn, item_type=TRAIN_EXTRACT, x=x, y=y, width=280, height=200,
+        data={"rank": 64, "outputName": ""},
     )
 
 

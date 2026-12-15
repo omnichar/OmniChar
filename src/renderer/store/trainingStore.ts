@@ -121,6 +121,8 @@ interface TrainingState {
   loadSnapshots: (runId: string) => Promise<void>
   /** Copy a snapshot into models/loras/ so a Load LoRA node can select it. */
   exportSnapshot: (runId: string, step: number) => Promise<string | null>
+  /** Distil a finished full fine-tune into a LoRA; the run comes back with `outputLoraPath` set. */
+  extractLora: (runId: string, rank: number) => Promise<void>
   applyLog: (e: TrainingLogEvent) => void
   applyCaptionProgress: (e: CaptionProgressEvent) => void
   applyDone: (e: TrainingDoneEvent) => void
@@ -440,6 +442,17 @@ export const useTrainingStore = create<TrainingState>((set, get) => ({
     } catch (e) {
       set({ error: ipcErrorMessage(e) })
       return null
+    }
+  },
+
+  extractLora: async (runId, rank) => {
+    try {
+      const res = await studio().training.extractLora(runId, rank)
+      if (!res.ok) return set({ error: res.error })
+      const run = res.value
+      set((s) => ({ runs: s.runs.map((r) => (r.id === run.id ? run : r)) }))
+    } catch (e) {
+      set({ error: ipcErrorMessage(e) })
     }
   },
 

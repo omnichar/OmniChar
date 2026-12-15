@@ -7,8 +7,16 @@
  * says. Instead the edits collect behind an Update button, and applying them to a node with a
  * resumable run asks first, then discards that run's checkpoints.
  */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { clipGridFor, resolveClipLengthFor } from '@shared/clipGrid'
+import {
+  FULL_ARCHS,
+  FULL_BASES,
+  fullBaseFor,
+  fullFinetuneBlock,
+  fullLearningRate,
+} from '@shared/trainingVram'
+import { EXTRACT_LORA_NODE } from '@shared/trainingNodes'
 
 import type {
   TrainingArch,
@@ -24,27 +32,10 @@ import { useBoardActions } from '../Moodboard/nodes/boardActions'
 import { useTrainingStore } from '../../store/trainingStore'
 import { XIcon } from '../Moodboard/nodes/NodeBadge'
 import { ARCHS } from './trainingArchs'
-
-const DEFAULTS: TrainingHyperparams = {
-  arch: 'z-image',
-  baseMode: 'deturbo',
-  baseQuant: 'auto',
-  offload: 'auto',
-  rank: 16,
-  alpha: 16,
-  learningRate: 1e-4,
-  steps: 1500,
-  batchSize: 1,
-  resolution: 1024,
-  saveEvery: 250,
-  saveSnapshots: false,
-  gpuIds: [],
-  outputName: '',
-  loraScope: 'full',
-  captionDropout: 0.05,
-  flipAugment: false,
-  clipSeconds: 1,
-}
+import { NumberField } from './NumberField'
+import { hyperparamsFor } from './trainingDefaults'
+import { FullFinetuneFields } from './FullFinetuneFields'
+import { ExtractLoraSettings } from './ExtractLoraSettings'
 
 /** Base checkpoints per architecture, recommended first. */
 const BASES: Record<TrainingArch, { value: TrainingBaseMode; label: string }[]> = {
@@ -121,41 +112,6 @@ function quantsFor(arch: TrainingArch): { value: TrainingBaseQuant; label: strin
   return arch === 'moss-image' || arch === 'ideogram-4.6' ? MOSS_QUANTS : QUANTS
 }
 
-function NumberField({
-  label,
-  value,
-  step,
-  onChange,
-}: {
-  label: string
-  value: number
-  step?: number
-  onChange: (v: number) => void
-}): React.JSX.Element {
-  // Held as text so the field can be empty mid-edit. Binding the number directly turns a backspace
-  // into Number('') === 0, which re-renders as "0" and traps you into editing around it.
-  const [text, setText] = useState(String(value))
-  useEffect(() => setText(String(value)), [value])
-
-  return (
-    <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
-      {label}
-      <input
-        type="number"
-        value={text}
-        step={step ?? 1}
-        onChange={(e) => {
-          setText(e.target.value)
-          const parsed = Number(e.target.value)
-          if (e.target.value.trim() !== '' && Number.isFinite(parsed)) onChange(parsed)
-        }}
-        onBlur={() => setText(String(value))}
-        className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
-      />
-    </label>
-  )
-}
-
 export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.Element | null {
   const { items, patchData, toggleSettings } = useBoardActions()
   const item = items.find((i) => i.id === itemId)
@@ -163,7 +119,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
   const runs = useTrainingStore((s) => s.runs)
   const discard = useTrainingStore((s) => s.discard)
 
-  const applied: TrainingHyperparams = { ...DEFAULTS, ...(item?.data.hyperparams ?? {}) }
+  const applied = hyperparamsFor(item?.type ?? '', item?.data.hyperparams)
   const [hp, setHp] = useState<TrainingHyperparams>(applied)
   const [confirming, setConfirming] = useState(false)
   // Re-seed when the sidebar moves to another node. Adjusting state during render (rather than in
@@ -187,20 +143,34 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
   // Everything below this point is training hyperparams and only applies to the Trainer node.
   if (item.type === 'train/caption')
     return <CaptionSettings itemId={itemId} overwrite={Boolean(item.data.overwrite)} />
+  if (item.type === EXTRACT_LORA_NODE) return <ExtractLoraSettings itemId={itemId} />
 
   const arch: TrainingArch = hp.arch ?? 'z-image'
   const set = <K extends keyof TrainingHyperparams>(key: K, value: TrainingHyperparams[K]): void =>
     setHp((current) => ({ ...current, [key]: value }))
+
+  const full = hp.trainingType === 'full'
+  const archs = full ? ARCHS.filter((a) => FULL_ARCHS.includes(a.value)) : ARCHS
+  const bases = full
+    ? BASES[arch].filter((b) => (FULL_BASES[arch] ?? []).includes(b.value))
+    : BASES[arch]
+  const vramBlock = full ? fullFinetuneBlock(hp, gpus) : null
 
   // Base modes and precisions are per-architecture, so a switch must land on values that exist.
   const setArch = (next: TrainingArch): void =>
     setHp((current) => ({
       ...current,
       arch: next,
-      baseMode: BASES[next][0].value,
-      baseQuant: quantsFor(next).some((q) => q.value === current.baseQuant)
-        ? current.baseQuant
-        : 'auto',
+      baseMode: full ? fullBaseFor(next, BASES[next][0].value) : BASES[next][0].value,
+      baseQuant: full
+        ? 'none'
+        : quantsFor(next).some((q) => q.value === current.baseQuant)
+          ? current.baseQuant
+          : 'auto',
+      // A rate the user typed survives the switch; the previous model's default does not.
+      ...(full && current.learningRate === fullLearningRate(current.arch ?? 'z-image')
+        ? { learningRate: fullLearningRate(next) }
+        : {}),
     }))
 
   // What the typed seconds actually resolve to on H3's frame grid, shown under the field.
@@ -261,7 +231,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       )}
 
       <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
-        Output LoRA name
+        {full ? 'Output model name' : 'Output LoRA name'}
         <input
           value={hp.outputName ?? ''}
           placeholder="auto (from the run name)"
@@ -269,7 +239,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
           className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
         />
         <span className="text-[10px] text-zinc-600">
-          Saved as models/loras/&lt;name&gt;.safetensors
+          Saved as models/{full ? 'diffusion_models' : 'loras'}/&lt;name&gt;.safetensors
         </span>
       </label>
 
@@ -280,13 +250,15 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
           onChange={(e) => setArch(e.target.value as TrainingArch)}
           className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
         >
-          {ARCHS.map((a) => (
+          {archs.map((a) => (
             <option key={a.value} value={a.value}>
               {a.label}
             </option>
           ))}
         </select>
       </label>
+
+      {full && <FullFinetuneFields hp={hp} set={set} block={vramBlock} />}
 
       <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
         Base
@@ -295,7 +267,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
           onChange={(e) => set('baseMode', e.target.value as TrainingBaseMode)}
           className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
         >
-          {BASES[arch].map((b) => (
+          {bases.map((b) => (
             <option key={b.value} value={b.value}>
               {b.label}
             </option>
@@ -426,7 +398,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
         </>
       )}
 
-      {QUANTIZABLE.includes(arch) && (
+      {QUANTIZABLE.includes(arch) && !full && (
         <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
           Base precision
           <select
@@ -472,8 +444,12 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <NumberField label="Rank" value={hp.rank} onChange={(v) => set('rank', v)} />
-        <NumberField label="Alpha" value={hp.alpha} onChange={(v) => set('alpha', v)} />
+        {!full && (
+          <>
+            <NumberField label="Rank" value={hp.rank} onChange={(v) => set('rank', v)} />
+            <NumberField label="Alpha" value={hp.alpha} onChange={(v) => set('alpha', v)} />
+          </>
+        )}
         <NumberField
           label="Learning rate"
           value={hp.learningRate}
@@ -500,39 +476,43 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
         />
       </div>
 
-      <label className="flex items-start gap-2 text-[11px] text-zinc-400">
-        <input
-          type="checkbox"
-          checked={hp.saveSnapshots ?? false}
-          onChange={(e) => set('saveSnapshots', e.target.checked)}
-          className="mt-0.5 accent-emerald-500"
-        />
-        <span className="flex flex-col gap-0.5">
-          <span className="text-zinc-200">Keep a LoRA at every checkpoint</span>
-          <span className="text-zinc-500">
-            Saves a usable LoRA at each save point, so you can pick the step before a run
-            overtrains. A stopped run always keeps one, whatever this is set to.
+      {!full && (
+        <label className="flex items-start gap-2 text-[11px] text-zinc-400">
+          <input
+            type="checkbox"
+            checked={hp.saveSnapshots ?? false}
+            onChange={(e) => set('saveSnapshots', e.target.checked)}
+            className="mt-0.5 accent-emerald-500"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-zinc-200">Keep a LoRA at every checkpoint</span>
+            <span className="text-zinc-500">
+              Saves a usable LoRA at each save point, so you can pick the step before a run
+              overtrains. A stopped run always keeps one, whatever this is set to.
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      )}
 
-      <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
-        LoRA scope
-        <select
-          value={hp.loraScope ?? 'full'}
-          onChange={(e) => set('loraScope', e.target.value as TrainingLoraScope)}
-          className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
-        >
-          {SCOPES.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <span className="text-[10px] text-zinc-600">
-          Narrow to attention for long runs, where adapting everything costs prompt adherence.
-        </span>
-      </label>
+      {!full && (
+        <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
+          LoRA scope
+          <select
+            value={hp.loraScope ?? 'full'}
+            onChange={(e) => set('loraScope', e.target.value as TrainingLoraScope)}
+            className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
+          >
+            {SCOPES.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <span className="text-[10px] text-zinc-600">
+            Narrow to attention for long runs, where adapting everything costs prompt adherence.
+          </span>
+        </label>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <NumberField

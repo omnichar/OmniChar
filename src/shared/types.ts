@@ -160,6 +160,10 @@ export type MoodboardItemType =
   | 'train/caption'
   /** Runs a LoRA training job (run/stop/resume, live steps + logs). */
   | 'train/lora'
+  /** Fine-tunes every transformer weight of a base model; same run surface as `train/lora`. */
+  | 'train/full'
+  /** Distils a wired fine-tune into a LoRA by SVD of the weight difference. */
+  | 'train/extract_lora'
   /** Plots a training run's loss curve. */
   | 'train/loss'
   | 'log/tail'
@@ -310,6 +314,10 @@ export interface MoodboardItemData {
   runId?: string | null
   /** `trainer` node: its hyperparameters (edited in the Adjust sidebar, off the node face). */
   hyperparams?: Partial<TrainingHyperparams>
+  /** `train/extract_lora` node: rank of the extracted LoRA. Read by `graph_build`. */
+  rank?: number
+  /** `train/extract_lora` node: filename (no extension) for the LoRA; blank derives one. */
+  outputName?: string
   /** Core graph node: the Inline Core node type + its param values (see coreNodes.ts). */
   core?: {
     type: string
@@ -859,8 +867,24 @@ export interface CaptionerModel {
   repo: string
 }
 
-/** LoRA training hyperparameters (persisted as JSON on a run). */
+/** `full` trains every transformer weight and writes a new base model instead of an adapter. */
+export type TrainingType = 'lora' | 'full'
+
+/** `blocks` keeps embeddings and norms frozen, which is steadier on a small dataset. */
+export type TrainingFullScope = 'blocks' | 'all'
+
+/** Training hyperparameters (persisted as JSON on a run). */
 export interface TrainingHyperparams {
+  /** Defaults to `lora`. `full` is offered for Krea 2, MOSS-Image and Ideogram 4.6 only. */
+  trainingType?: TrainingType
+  /** Full fine-tune only. Defaults to `blocks`. */
+  fullScope?: TrainingFullScope
+  /** Full fine-tune only: rank of the LoRA extracted at the end, 0 to skip. Defaults to 64. */
+  extractRank?: number
+  /** Full fine-tune only: linear warmup steps. Defaults to 100. */
+  warmupSteps?: number
+  /** Full fine-tune only: gradient clipping norm. Defaults to 1.0. */
+  maxGradNorm?: number
   /** Defaults to `z-image` when absent, so runs saved before Krea 2 keep working. */
   arch?: TrainingArch
   baseMode: TrainingBaseMode
@@ -921,8 +945,12 @@ export interface TrainingRun {
   name: string
   status: TrainingStatus
   hyperparams: TrainingHyperparams
-  /** `models/loras/`-relative path of the produced LoRA, once done. */
+  /** `models/loras/`-relative path of the produced LoRA, once done. A full fine-tune's extracted LoRA. */
   outputLoraPath: string | null
+  /** Full fine-tune only: `models/diffusion_models/`-relative path of the trained model, once done. */
+  outputModelPath?: string | null
+  /** Full fine-tune only: size of that model file in bytes. */
+  outputModelBytes?: number | null
   progressFraction: number
   progressStatus: string | null
   step: number

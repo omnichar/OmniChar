@@ -8,6 +8,7 @@
  * assets this project lacks land as **empty** Load Assets nodes, still wired, so the user drops
  * their own file onto one and the graph is whole.
  */
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
 import type { MoodboardItem } from '@shared/types'
 import { useMoodboardStore } from '../store/moodboardStore'
 import { useGenerationStore } from '../store/generationStore'
@@ -96,6 +97,8 @@ export async function buildGraphFromRecipe(recipe: Recipe, drop: Point): Promise
       it.type === 'train/dataset' ||
       it.type === 'train/caption' ||
       it.type === 'train/lora' ||
+      it.type === TRAIN_FULL_NODE ||
+      it.type === EXTRACT_LORA_NODE ||
       it.type === 'train/loss' ||
       it.type === 'log/tail'
     ) {

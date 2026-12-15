@@ -21,7 +21,7 @@ from typing import Any, cast
 
 from ...config import models_dir
 from ..comfy_int8 import is_comfy_int8
-from ..requirements import ModelComponent
+from ..requirements import ModelComponent, picked_file
 
 #: Both partitions are published by Comfy-Org as one consolidated file each.
 COMFY_REPO = "Comfy-Org/MiniMax-H3"
@@ -190,12 +190,8 @@ def rejected_transformers() -> list[Candidate]:
 
 
 def _picked(category: str, chosen: object) -> Path | None:
-    """A dropdown selection, if it names something that is actually there."""
-    name = str(chosen).strip() if chosen else ""
-    if not name:
-        return None
-    path = models_dir() / category / name
-    return path if path.exists() else None
+    """A dropdown selection if it is here; a pick that leaves its category is refused."""
+    return picked_file(category, chosen, allow_dir=True, missing_is_error=False)
 
 
 def resolve(category: str, filename: str, chosen: object = None) -> Path | None:

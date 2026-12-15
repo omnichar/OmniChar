@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -49,3 +50,31 @@ def test_rpc_endpoint_dispatches() -> None:
         # A malformed body returns the Result envelope, not an HTTP error.
         bad = client.post("/rpc", json={"args": []})
         assert bad.json()["ok"] is False
+
+
+async def _nan(_args: list[Any]) -> dict[str, Any]:
+    return {"finalLoss": float("nan"), "losses": [float("inf"), 0.25], "steps": (1, -float("inf"))}
+
+
+def test_a_non_finite_float_answers_null_instead_of_a_bare_500() -> None:
+    router = RpcRouter()
+    router.register("training:listRuns", _nan)
+    with TestClient(create_app(rpc=router)) as client:
+        res = client.post("/rpc", json={"channel": "training:listRuns", "args": []})
+    assert res.status_code == 200
+    assert res.json() == {
+        "ok": True,
+        "value": {"finalLoss": None, "losses": [None, 0.25], "steps": [1, None]},
+    }
+
+
+def test_an_event_frame_never_carries_nan() -> None:
+    from inline_core.server.rpc import EventBroadcaster
+
+    events = EventBroadcaster()
+    queue = events.add()
+    events.broadcast("events:trainingProgress", {"loss": float("nan"), "step": 3})
+    assert queue.get_nowait() == {
+        "channel": "events:trainingProgress",
+        "payload": {"loss": None, "step": 3},
+    }

@@ -18,8 +18,8 @@ def _files(arch: str, base_mode: str = "") -> list[tuple[str, str]]:
     return [(c.category, c.filename) for c in got]
 
 
-def test_it_answers_for_the_train_lora_node() -> None:
-    assert TRAINING_NODES == ("train/lora",)
+def test_it_answers_for_both_training_nodes() -> None:
+    assert TRAINING_NODES == ("train/lora", "train/full")
 
 
 def test_krea2_follows_the_base_the_settings_picked() -> None:

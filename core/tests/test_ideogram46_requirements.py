@@ -48,9 +48,8 @@ def test_a_dropdown_pick_cannot_escape_its_category(monkeypatch, tmp_path) -> No
     root = _models_root(monkeypatch, tmp_path)
     (tmp_path / "secret.safetensors").write_bytes(b"")
     _write(root, "diffusion_models", reqs.DIFFUSION_BF16)
-    assert reqs.resolve_diffusion({"model": "../../secret.safetensors"}) == (
-        root / "diffusion_models" / reqs.DIFFUSION_FILES[1]
-    )
+    with pytest.raises(ComponentError):
+        reqs.resolve_diffusion({"model": "../../secret.safetensors"})
 
 
 def test_another_familys_files_are_never_a_fallback(monkeypatch, tmp_path) -> None:

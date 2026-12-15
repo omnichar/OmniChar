@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import arch as archs
-from . import cache, models, protocol
+from . import cache, full_vram, models, protocol
 
 
 class _Stop:
@@ -282,6 +282,12 @@ def train(manifest: dict[str, Any]) -> str | None:
     # minutes, and the failure it catches only surfaces once the base finally loads.
     models.check_device(arch.key)
     models.check_base_mappable(manifest["modelsDir"], arch.key, manifest["baseMode"])
+    full_run = full_vram.is_full(hp)
+    if full_run:
+        full_vram.check(
+            arch.key, manifest["modelsDir"], manifest["baseMode"], manifest.get("gpuIds") or [],
+            str(hp.get("fullScope") or "blocks"),
+        )
 
     protocol.progress(0, steps, status="caching latents")
     dropout = max(0.0, min(1.0, float(hp.get("captionDropout") or 0.0)))
@@ -298,6 +304,11 @@ def train(manifest: dict[str, Any]) -> str | None:
         cache_dir=manifest.get("precacheDir"),
         on_status=lambda text: protocol.progress(0, steps, status=text),
     )
+
+    if full_run:
+        from . import full
+
+        return full.train(manifest, arch, data, unconditional, shift, device, dtype)
 
     quant = models.resolve_quant(
         str(hp.get("baseQuant") or "auto"),

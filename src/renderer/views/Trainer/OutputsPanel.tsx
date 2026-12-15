@@ -6,125 +6,14 @@
  * the LoRA loader node's dropdown already covers that.)
  */
 import { useEffect, useState } from 'react'
-import type { TrainingRun, TrainingSnapshot } from '@shared/types'
+import type { TrainingRun } from '@shared/types'
 import { useTrainingStore } from '../../store/trainingStore'
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  DownloadIcon,
-  EyeIcon,
-  PlayIcon,
-} from '../../components/icons'
+import { DownloadIcon, EyeIcon, PlayIcon } from '../../components/icons'
 import { ReviewDialog } from './ReviewDialog'
-
-function when(ms: number): string {
-  const d = new Date(ms)
-  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-}
-
-/** The filename a run produced, without the `loras/` prefix. */
-function loraName(run: TrainingRun): string {
-  return (run.outputLoraPath ?? '').split('/').pop() ?? ''
-}
-
-/** The snapshot's filename on disk, e.g. `step-000500.safetensors`. */
-function snapshotName(snap: TrainingSnapshot): string {
-  return snap.path.split('/').pop() || `step-${snap.step}.safetensors`
-}
-
-function formatSize(bytes: number): string {
-  return bytes >= 1024 ** 2
-    ? `${Math.round(bytes / 1024 ** 2)} MB`
-    : `${Math.round(bytes / 1024)} KB`
-}
-
-/**
- * One run, collapsed to a single line by default.
- *
- * A project accumulates runs and each one can carry a long list of mid-run snapshots, so expanded
- * cards would bury the run you are looking for. The snapshot count is loaded even while collapsed,
- * because it is the thing that tells you a card is worth opening.
- */
-function RunCard({
-  run,
-  title,
-  subtitle,
-  action,
-  note,
-  children,
-}: {
-  run: TrainingRun
-  title: string
-  subtitle: string
-  /** The run's own artifact, kept on the header: it is the reason the card exists. */
-  action: React.ReactNode
-  /** Why a run stopped. Stays visible collapsed, since it is the reason to look at the card. */
-  note?: string | null
-  /** Revealed on expand. The mid-run snapshots, which are the long, browsable part. */
-  children: React.ReactNode
-}): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  const snapshots = useTrainingStore((s) => s.snapshotsByRun[run.id])
-  const loadSnapshots = useTrainingStore((s) => s.loadSnapshots)
-  const count = snapshots?.length ?? 0
-
-  useEffect(() => {
-    void loadSnapshots(run.id)
-  }, [loadSnapshots, run.id, run.step])
-
-  return (
-    <div className="flex flex-col gap-1 border-b border-border px-3 py-2">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        disabled={count === 0}
-        aria-expanded={open}
-        title={count === 0 ? 'No mid-run snapshots' : 'Show mid-run snapshots'}
-        className="flex w-full items-center gap-1.5 text-left disabled:cursor-default"
-      >
-        {/* Only a card with something to reveal gets a chevron; the spacer keeps titles aligned. */}
-        {count === 0 ? (
-          <span className="h-3 w-3 shrink-0" />
-        ) : open ? (
-          <ChevronDownIcon className="h-3 w-3 shrink-0 text-zinc-500" />
-        ) : (
-          <ChevronRightIcon className="h-3 w-3 shrink-0 text-zinc-500" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm text-zinc-100" title={title}>
-            {title}
-          </span>
-          <span className="block truncate text-[10px] text-zinc-500">{subtitle}</span>
-        </span>
-        {count > 0 && (
-          <span
-            title={`${count} mid-run snapshot${count === 1 ? '' : 's'}`}
-            className="shrink-0 rounded bg-black/40 px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400"
-          >
-            {count}
-          </span>
-        )}
-      </button>
-      {note && <span className="text-[10px] text-amber-400/80">{note}</span>}
-      {/* Below the name, as it was: the run's own file is not something to go looking for. */}
-      <div className="flex flex-wrap gap-2 pt-0.5">{action}</div>
-      {open && children}
-    </div>
-  )
-}
-
-/** The finished LoRA. Always on the card, never behind the collapse: it is what the run produced. */
-function DownloadLora({ run }: { run: TrainingRun }): React.JSX.Element {
-  return (
-    <a
-      href={`${window.location.origin}/download/lora/${run.id}`}
-      download={loraName(run)}
-      title={`Download ${loraName(run)}`}
-      className="flex items-center gap-1 whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[10px] text-emerald-300 hover:bg-panel"
-    >
-      <DownloadIcon className="h-3 w-3" /> Download .safetensors
-    </a>
-  )
-}
+import { DownloadLora } from './DownloadLora'
+import { FinetunedModels } from './FinetunedModels'
+import { RunCard } from './RunCard'
+import { formatSize, loraName, snapshotName, when } from './outputFormat'
 
 /** Opens the checkpoint review, which renders each saved LoRA on the same prompts and seed. */
 function ReviewButton({ run }: { run: TrainingRun }): React.JSX.Element {
@@ -230,18 +119,20 @@ export function OutputsPanel(): React.JSX.Element {
     void loadRuns()
     void loadDatasets()
   }, [loadRuns, loadDatasets])
-  const done = runs.filter((r) => r.status === 'done' && r.outputLoraPath)
+  const models = runs.filter((r) => r.status === 'done' && r.outputModelPath)
+  const done = runs.filter((r) => r.status === 'done' && r.outputLoraPath && !r.outputModelPath)
   const resumable = runs.filter((r) => r.status === 'interrupted' || r.status === 'failed')
 
-  if (done.length === 0 && resumable.length === 0) {
+  if (models.length === 0 && done.length === 0 && resumable.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-zinc-500">
-        Trained LoRAs and resumable runs show up here.
+        Trained LoRAs, fine-tuned models and resumable runs show up here.
       </div>
     )
   }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
+      <FinetunedModels models={models} />
       {done.length > 0 && (
         <>
           <div className="px-3 py-1.5 text-[10px] uppercase tracking-wide text-zinc-500">

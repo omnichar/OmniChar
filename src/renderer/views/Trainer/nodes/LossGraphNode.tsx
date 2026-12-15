@@ -8,19 +8,8 @@ import { topStyle } from '../../Moodboard/nodes/nodeSize'
 import { useTrainingStore } from '../../../store/trainingStore'
 import { NodeFrame } from '../../Moodboard/nodes/NodeFrame'
 import { ChartIcon, NodeBadge, NodeBadgeRow } from '../../Moodboard/nodes/NodeBadge'
-import { METRICS_HANDLE } from './handles'
+import { METRICS_HANDLE, wiredRunId } from './handles'
 import { useBoardActions } from '../../Moodboard/nodes/boardActions'
-
-/** Resolve the run id from an incoming edge (Trainer → Graph). */
-function wiredRunId(
-  itemId: string,
-  connectors: { fromItemId: string; toItemId: string }[],
-  items: { id: string; data: { runId?: string | null } }[],
-): string | null {
-  const incoming = connectors.find((c) => c.toItemId === itemId)
-  if (!incoming) return null
-  return items.find((i) => i.id === incoming.fromItemId)?.data.runId ?? null
-}
 
 /** Compact axis tick: 0.0234 style, but falls back to exponent form for very small losses. */
 function tick(v: number): string {
@@ -112,7 +101,7 @@ export function LossGraphNode({ id, selected }: NodeProps): React.JSX.Element {
               <Curve loss={loss} lastStep={lastStep} />
             ) : (
               <div className="flex h-full items-center justify-center text-[11px] text-zinc-600">
-                Wire a Train LoRA node
+                Wire a Train LoRA or Fine-tune node
               </div>
             )}
           </div>

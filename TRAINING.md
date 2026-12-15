@@ -10,7 +10,8 @@ canvas, see [Train a LoRA in the README](README.md#train-a-lora). For one short 
 [Architecture and base model modes](#architecture-and-base-model-modes) ·
 [Training on clips](#training-on-clips) · [Install](#install) · [Control LoRAs](#control-loras) ·
 [**Benchmark results**](#benchmark-results) ·
-[Dataset and adapter options](#dataset-and-adapter-options) · [Base precision](#base-precision)
+[Dataset and adapter options](#dataset-and-adapter-options) · [Base precision](#base-precision) ·
+[**Full fine-tune**](#full-fine-tune)
 
 ## The graph
 
@@ -420,6 +421,87 @@ Krea 2's base is 26GB at bf16, which is what makes it expensive to fine-tune. Th
 The setting appears for Krea 2, FLUX.1 and FLUX.2, but it only pays off on Krea 2 and FLUX.1. Z-Image has no 4-bit path and does not need one: it trains in about 15GB at 1024, so bf16 already fits the cards people have. FLUX.2 has the path and gains nothing from it, because klein 4B is smaller than its own text encoder and the peak sits in the caching pass either way, so Auto leaves it at bf16. FLUX.1 does need it: a 24GB base is the largest here after Krea 2's, and 4-bit takes the peak from 24.9GB to 10.4GB at 512. Auto sizes the base plus its activations against your card, so anything under 32GB gets 4-bit. See [Benchmark results](#benchmark-results).
 
 To keep the peak down, the VAE and text encoder are loaded first, used to cache latents and captions, then freed before the transformer loads, so the two never stack. Which half then owns the peak depends on the model: for Z-Image and Krea 2 it is the transformer, for FLUX.2 klein it is the caching pass. If you do hit an out-of-memory error, lower the training resolution before changing anything else.
+
+## Full fine-tune
+
+A full fine-tune trains the base model's own transformer weights instead of an adapter beside them,
+and writes a new model file. It covers Krea 2, MOSS-Image and Ideogram 4.6. For the short version,
+see [Fine-tune a base model in the README](README.md#fine-tune-a-base-model).
+
+### Starting it
+
+Pick **Fine-tune a base model (graph)** in the Add node menu's Training section. It drops Load
+Dataset, Caption, **Fine-tune Model**, Graph and **Extract LoRA**, already wired. A **Fine-tune
+Model** node can also be added on its own. It is the only way to run a full fine-tune: a Train LoRA
+node always trains a LoRA, whatever its stored settings say.
+
+### What it refuses, before it loads anything
+
+- **A quantized base.** An int8 ConvRot or 4-bit file has no full-precision weights to train, so
+  MOSS-Image fine-tunes from `sft_bf16` or `raw_bf16` and Ideogram 4.6 from its bf16 dev file.
+- **Krea 2 Turbo.** Turbo is distilled, and its training adapter would be baked into every weight.
+  Fine-tune RAW.
+- **More than one GPU.** A run fits on one card or does not run.
+- **A card below the minimum.** The panel shows the figure and the Run button stays off with the
+  reason, so a run never dies minutes into a load.
+
+### How it fits on one card
+
+- Weights stay in bf16 and every update is stochastically rounded, so there is no fp32 master copy.
+- The optimizer is 8-bit AdamW (bitsandbytes), falling back to torch AdamW when bitsandbytes is
+  missing.
+- Each weight steps inside the backward pass, as soon as its gradient is ready, and the gradient is
+  freed at once. No full set of gradients ever sits in memory.
+- Gradient checkpointing runs per block, and activation offload is available as in LoRA training.
+
+### Settings
+
+| Setting           | Default | What it does                                                                                                       |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| What trains       | Blocks  | `Blocks` trains the Linear weights inside the repeated transformer blocks; `Everything` adds embeddings and norms. |
+| Learning rate     | 1e-5    | Ten times below the LoRA default, because every weight moves. Ideogram 4.6 starts at 2e-6 (see the benchmarks).    |
+| Steps             | 2000    |                                                                                                                    |
+| Resolution        | 1024    |                                                                                                                    |
+| Warmup steps      | 100     | Linear ramp from zero, so the first updates do not knock the model off course.                                     |
+| Grad clip         | 1.0     | Caps the gradient norm.                                                                                            |
+| Extract LoRA rank | 64      | Rank of the LoRA saved at the end; 0 skips it.                                                                     |
+
+Rank, alpha, LoRA scope and base precision do not apply and are hidden.
+
+### Checkpoints and outputs
+
+A checkpoint holds the trained weights, the optimizer state, the RNG state and the step. The
+previous checkpoint is kept beside the newest one, and each is about the size of the model, so
+leave room for two copies plus the output on disk. Stop and Resume work as they do for a LoRA.
+
+The finished model goes to `models/diffusion_models/` in the layout the Generate node loads, with
+its training settings in the file's metadata. Ideogram 4.6 output keeps the licence notice. The
+**Trained** tab lists it under **Fine-tuned models** with its size, a download link and **Extract
+LoRA**.
+
+**Extract LoRA** takes the difference between the fine-tune and its base, layer by layer, and keeps
+the top singular vectors at the chosen rank. The result is an ordinary LoRA in `models/loras/`.
+
+### Full fine-tune benchmark results
+
+Measured at 1024px on one L40S (48GB), or one A100 80GB for Krea 2, 200 steps on 10 image and caption pairs, scope `blocks`,
+learning rate 1e-5. Peak VRAM is PyTorch's allocated peak, with the `nvidia-smi` peak in brackets.
+
+| Model        | Base | Card | Res  | Peak VRAM          | s/step | Peak RAM | Output size | Extracted LoRA (r64) |
+| ------------ | ---- | ---- | ---- | ------------------ | ------ | -------- | ----------- | -------------------- |
+| Krea 2       | RAW  | A100 | 1024 | 58.1GB (56,673MiB) | 4.2    | 28.0GB   | 26.3GB      | 372MB, ~13 min       |
+| Ideogram 4.6 | bf16 | L40S | 1024 | 40.3GB (39,711MiB) | 3.84   | 19.8GB   | 18.6GB      | 341MB, ~11 min       |
+| MOSS-Image   | SFT  | L40S | 1024 | 22.5GB (23,223MiB) | 2.06   | 14.9GB   | 10.2GB      | 297MB, ~3.5 min      |
+
+A checkpoint holds the weights plus the 8-bit optimizer state, about twice the output size: 19.2GB
+for MOSS (saved in 17s), 36.2GB for Ideogram (144s) and 50.4GB for Krea 2 (about 2 minutes, to a network disk). All three exports load in the model's Generate
+node from the **Diffusion model** picker and render at the base model's speed and VRAM. MOSS's
+extracted LoRA tracks the fine-tune closely. Krea 2 at learning rate 1e-5 moved toward the dataset and
+kept the prompt on an unrelated subject. At learning rate 1e-5 the Ideogram run overfits the
+10-image set within 200 steps: renders of unrelated prompts crop to close-ups. A rerun on an A100 put
+5e-6 still close on the fox prompt and 2e-6 back at the base framing on both prompts, with the face and
+clothes moved toward the dataset, so Ideogram's default is 2e-6. MOSS peaks at 23,223MiB, which leaves about 1.3GB of a 24GB
+card's 24,564MiB, so close other GPU programs first.
 
 ---
 

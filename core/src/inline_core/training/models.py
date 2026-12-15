@@ -739,6 +739,11 @@ def base_name(models_dir: str, arch: str, base_mode: str) -> str:
         return ""
 
 
+def base_path(models_dir: str, arch: str, base_mode: str) -> str:
+    """The base checkpoint a run trains against; raises when it cannot be resolved."""
+    return _base_file(Path(models_dir), arch, base_mode)
+
+
 def _base_file(root: Path, arch: str, base_mode: str) -> str:
     """The base checkpoint this run trains against."""
     if arch == archs.LTX25:

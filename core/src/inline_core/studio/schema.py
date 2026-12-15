@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS project (
@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS training_runs (
   base_mode         TEXT NOT NULL DEFAULT 'turbo_adapter',
   hyperparams       TEXT NOT NULL DEFAULT '{}',
   output_lora_path  TEXT,
+  output_model_path TEXT,
   progress_fraction REAL NOT NULL DEFAULT 0,
   progress_status   TEXT,
   step              INTEGER NOT NULL DEFAULT 0,
@@ -308,6 +309,9 @@ def _migrate_columns(conn: sqlite3.Connection) -> None:
     _migrate_renames(conn)  # v7 -> v8: shot -> frame
 
     _add_column_if_missing(conn, "assets", "folder_id", "TEXT")
+
+    # v22 -> v23: a full fine-tune records the model it wrote beside the LoRA cut from it.
+    _add_column_if_missing(conn, "training_runs", "output_model_path", "TEXT")
 
     # v21 -> v22: the Workflows popup auto-opens once per project.
     _add_column_if_missing(conn, "project", "workflows_prompted", "INTEGER NOT NULL DEFAULT 0")

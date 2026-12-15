@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ...config import models_dir
 from ..comfy_int8 import is_int8_file
-from ..requirements import ModelComponent
+from ..requirements import ModelComponent, picked_file, resolves
 
 #: Ideogram's own ComfyUI repack: every component a single file, int8 ConvRot beside bf16.
 COMFY_REPO = "ideogram-ai/Ideogram-4.6-dev-Comfy"
@@ -46,13 +46,7 @@ def _env_path(kind: str) -> Path | None:
 
 
 def _picked(category: str, params: dict[str, object] | None, key: str) -> Path | None:
-    chosen = str((params or {}).get(key) or "").strip()
-    if not chosen:
-        return None
-    root = (models_dir() / category).resolve()
-    picked = (root / chosen).resolve()
-    # A dropdown value is client input; it must name a file inside its category, nothing else.
-    return picked if picked.is_file() and picked.is_relative_to(root) else None
+    return picked_file(category, (params or {}).get(key))
 
 
 def _first_present(
@@ -123,7 +117,7 @@ def ideogram_requirements(params: dict[str, object] | None = None) -> list[Model
             id="diffusion",
             label="Diffusion model (Ideogram 4.6 dev, int8 ConvRot)",
             category="diffusion_models",
-            present=resolve_diffusion(params) is not None,
+            present=resolves(lambda: resolve_diffusion(params)),
             filename=DIFFUSION_FILE,
             repo=COMFY_REPO,
             repo_file=f"diffusion_models/{DIFFUSION_FILE}",
@@ -132,7 +126,7 @@ def ideogram_requirements(params: dict[str, object] | None = None) -> list[Model
             id="text_encoder",
             label="Text encoder (Qwen3-VL 8B, int8 ConvRot)",
             category="text_encoders",
-            present=resolve_text_encoder(params) is not None,
+            present=resolves(lambda: resolve_text_encoder(params)),
             filename=TEXT_ENCODER_FILE,
             repo=COMFY_REPO,
             repo_file=f"text_encoders/{TEXT_ENCODER_FILE}",
@@ -141,7 +135,7 @@ def ideogram_requirements(params: dict[str, object] | None = None) -> list[Model
             id="vae",
             label="VAE (FLUX.2)",
             category="vae",
-            present=resolve_vae(params) is not None,
+            present=resolves(lambda: resolve_vae(params)),
             filename=VAE_FILE,
             repo=COMFY_REPO,
             repo_file=f"vae/{VAE_FILE}",

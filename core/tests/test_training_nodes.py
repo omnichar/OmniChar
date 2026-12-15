@@ -149,7 +149,7 @@ def test_a_wired_training_chain_becomes_a_graph(conn: sqlite3.Connection) -> Non
     assert nodes[dataset["id"]]["type"] == "train/dataset"
     assert nodes[dataset["id"]]["params"]["dataset_id"] == "d1"
     assert nodes[caption["id"]]["params"]["overwrite"] is True
-    assert nodes[trainer["id"]]["params"]["hyperparams"] == {"rank": 32}
+    assert nodes[trainer["id"]]["params"]["hyperparams"] == {"rank": 32, "trainingType": "lora"}
     # The wiring is what makes one Run sequential, so the edges have to survive the mapping.
     assert nodes[caption["id"]]["inputs"]["dataset"][0]["from"] == dataset["id"]
     assert nodes[trainer["id"]]["inputs"]["dataset"][0]["from"] == caption["id"]
@@ -213,6 +213,17 @@ def test_caption_passes_the_dataset_through() -> None:
     assert out.outputs["dataset"] == Dataset(id="d1", name="Maya")
 
 
+def test_train_lora_runs_as_lora_whatever_its_saved_settings_say() -> None:
+    service = FakeTraining()
+    ctx, _ = _ctx()
+    stale = {"hyperparams": {"trainingType": "full"}}
+    node = Node(id="n", type="train/lora", params=stale, inputs={})
+    TrainLoraRunner(TrainingBridge(service)).run(
+        node, {"dataset": [Dataset(id="d1", name="Maya")]}, ctx
+    )
+    assert service.started == [("d1", {"trainingType": "lora"})]
+
+
 def test_train_lora_blocks_until_the_run_finishes_and_returns_the_adapter() -> None:
     service = FakeTraining(steps=3)
     ctx, emitter = _ctx()
@@ -220,7 +231,7 @@ def test_train_lora_blocks_until_the_run_finishes_and_returns_the_adapter() -> N
     out = TrainLoraRunner(TrainingBridge(service)).run(
         node, {"dataset": [Dataset(id="d1", name="Maya")]}, ctx
     )
-    assert service.started == [("d1", {"rank": 8})]
+    assert service.started == [("d1", {"rank": 8, "trainingType": "lora"})]
     # A LoraRef stack, the shape every `lora` input reads - so Attach Adapter and the generation
     # nodes take the adapter straight off the wire instead of being handed a string they ignore.
     # Absolute, because the run row stores it relative to the models root and a consumer opens the

@@ -4,6 +4,7 @@
  * updated on discrete events (drag stop, resize end, text edit), each persisted
  * to main via studio().moodboard.
  */
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
 import { create } from 'zustand'
 import type { CorePendingRun, MoodboardItem, MoodboardConnector } from '@shared/types'
 import type { MoodboardItemPatch } from '@shared/ipc'
@@ -19,6 +20,8 @@ export type TrainingNodeKind =
   | 'train/dataset'
   | 'train/caption'
   | 'train/lora'
+  | typeof TRAIN_FULL_NODE
+  | typeof EXTRACT_LORA_NODE
   | 'train/loss'
   | 'log/tail'
 
@@ -218,6 +221,12 @@ async function copyOne(
     case 'train/lora':
       res = await m.addTrainer(x, y)
       break
+    case TRAIN_FULL_NODE:
+      res = await m.addFinetune(x, y)
+      break
+    case EXTRACT_LORA_NODE:
+      res = await m.addExtractLora(x, y)
+      break
     case 'train/loss':
       res = await m.addLossGraph(x, y)
       break
@@ -249,10 +258,12 @@ async function copyOne(
     patch.data = { ...res.value.data, promptText: data.promptText ?? '' }
   } else if (item.type === 'loader') {
     patch.data = { ...res.value.data, assetIds: data.assetIds ?? [] }
-  } else if (item.type === 'train/lora') {
+  } else if (item.type === 'train/lora' || item.type === TRAIN_FULL_NODE) {
     // Settings only, never `runId`: the copy is a fresh slot, the same rule a core node's takes
     // follow. Claiming the original's run would give two nodes one log and one Resume.
     patch.data = { ...res.value.data, hyperparams: data.hyperparams ?? {} }
+  } else if (item.type === EXTRACT_LORA_NODE) {
+    patch.data = { ...res.value.data, rank: data.rank ?? 64, outputName: data.outputName ?? '' }
   } else if (item.type === 'train/caption') {
     patch.data = {
       ...res.value.data,
@@ -530,9 +541,13 @@ export const useMoodboardStore = create<MoodboardState>((set, get) => ({
             ? m.addCaption(x, y)
             : kind === 'train/lora'
               ? m.addTrainer(x, y)
-              : kind === 'log/tail'
-                ? m.addLogTail(x, y)
-                : m.addLossGraph(x, y)
+              : kind === TRAIN_FULL_NODE
+                ? m.addFinetune(x, y)
+                : kind === EXTRACT_LORA_NODE
+                  ? m.addExtractLora(x, y)
+                  : kind === 'log/tail'
+                    ? m.addLogTail(x, y)
+                    : m.addLossGraph(x, y)
       const res = await call
       if (!res.ok) {
         set({ error: res.error })

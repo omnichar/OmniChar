@@ -19,8 +19,15 @@ describe('training wire contract', () => {
         'resume',
         'cancel',
         'status',
+        'extractLora',
       ]),
     )
+  })
+
+  it('declares the fine-tune channels Core implements in lockstep', () => {
+    expect(IpcChannels.training.extractLora).toBe('training:extractLora')
+    expect(IpcChannels.moodboard.addFinetune).toBe('moodboard:addFinetune')
+    expect(IpcChannels.moodboard.addExtractLora).toBe('moodboard:addExtractLora')
   })
 
   it('declares the training + telemetry event channels', () => {

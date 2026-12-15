@@ -33,7 +33,26 @@ _DEFAULT_HYPERPARAMS: dict[str, Any] = {
     # Off by default: a snapshot is a full LoRA, so keeping one per checkpoint costs real disk.
     "saveSnapshots": False,
     "gpuIds": [],
+    "trainingType": "lora",
+    "fullScope": "blocks",
+    "extractRank": 64,
+    "warmupSteps": 100,
+    "maxGradNorm": 1.0,
 }
+
+#: Full fine-tune defaults: every weight moves, so the rate is ten times an adapter's lower.
+FULL_DEFAULTS: dict[str, Any] = {"learningRate": 1e-5, "steps": 2000, "resolution": 1024}
+# Ideogram at 1e-5 and 5e-6 cropped unrelated prompts to close-ups within 200 steps; 2e-6 kept them.
+FULL_LEARNING_RATES: dict[str, float] = {"ideogram-4.6": 2e-6}
+
+
+def merged_hyperparams(hyperparams: dict[str, Any]) -> dict[str, Any]:
+    """The defaults under what the caller sent, with the full fine-tune ones for a full run."""
+    full = str(hyperparams.get("trainingType") or "lora") == "full"
+    if not full:
+        return {**_DEFAULT_HYPERPARAMS, **hyperparams}
+    rate = FULL_LEARNING_RATES.get(str(hyperparams.get("arch")), FULL_DEFAULTS["learningRate"])
+    return {**_DEFAULT_HYPERPARAMS, **FULL_DEFAULTS, "learningRate": rate, **hyperparams}
 
 
 def _now() -> int:
@@ -200,8 +219,9 @@ def _row_to_run(row: sqlite3.Row) -> dict[str, Any]:
         "datasetId": row["dataset_id"],
         "name": row["name"],
         "status": row["status"],
-        "hyperparams": {**_DEFAULT_HYPERPARAMS, **hyperparams},
+        "hyperparams": merged_hyperparams(hyperparams),
         "outputLoraPath": row["output_lora_path"],
+        "outputModelPath": row["output_model_path"] if "output_model_path" in row.keys() else None,
         "progressFraction": row["progress_fraction"],
         "progressStatus": row["progress_status"],
         "step": row["step"],
@@ -228,7 +248,7 @@ def create_run(
     conn: sqlite3.Connection, dataset_id: str, name: str, hyperparams: dict[str, Any]
 ) -> dict[str, Any]:
     dataset = get_dataset(conn, dataset_id)
-    merged = {**_DEFAULT_HYPERPARAMS, **hyperparams}
+    merged = merged_hyperparams(hyperparams)
     now = _now()
     run_id = _uuid()
     conn.execute(
@@ -255,6 +275,7 @@ def create_run(
 _RUN_PATCH_COLUMNS = {
     "status": "status",
     "outputLoraPath": "output_lora_path",
+    "outputModelPath": "output_model_path",
     "progressFraction": "progress_fraction",
     "progressStatus": "progress_status",
     "step": "step",

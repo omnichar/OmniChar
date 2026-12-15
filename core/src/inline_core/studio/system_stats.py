@@ -90,3 +90,14 @@ def _temperature(pynvml: Any, handle: Any) -> float | None:
         return float(pynvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU))
     except Exception:  # noqa: BLE001
         return None
+
+
+_sampler: SystemStats | None = None
+
+
+def sample_system() -> dict[str, Any]:
+    """One host + GPU sample on demand, for a caller behind a proxy that drops the events socket."""
+    global _sampler
+    if _sampler is None:
+        _sampler = SystemStats(events=None)
+    return _sampler._sample()

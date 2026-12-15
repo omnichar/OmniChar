@@ -9,6 +9,7 @@ export) register clear stubs so the UI degrades gracefully instead of a "no hand
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from collections.abc import Callable
 from pathlib import Path
@@ -22,6 +23,7 @@ from . import frames as fr
 from . import moodboard as mb
 from . import workflows as wf
 from .store import StudioStore
+from .system_stats import sample_system
 
 
 def _unlink(folder: Path, relatives: list[str]) -> None:
@@ -94,6 +96,9 @@ def register_studio_handlers(
 
     def conn() -> Any:
         return store.conn()
+
+    # Off the event loop: NVML and psutil are quick, but a wedged driver should not stall every RPC.
+    reg("system:stats", lambda: asyncio.to_thread(sample_system))
 
     def not_wired(feature: str) -> Callable[..., Any]:
         def fn(*_args: Any) -> Any:
@@ -294,6 +299,8 @@ def register_studio_handlers(
     reg("moodboard:addTrainDataset", lambda x, y: mb.add_train_dataset(conn(), x, y))
     reg("moodboard:addCaption", lambda x, y: mb.add_caption(conn(), x, y))
     reg("moodboard:addTrainer", lambda x, y: mb.add_trainer(conn(), x, y))
+    reg("moodboard:addFinetune", lambda x, y: mb.add_finetune(conn(), x, y))
+    reg("moodboard:addExtractLora", lambda x, y: mb.add_extract_lora(conn(), x, y))
     reg("moodboard:addLossGraph", lambda x, y: mb.add_loss_graph(conn(), x, y))
     reg("moodboard:addLogTail", lambda x, y: mb.add_log_tail(conn(), x, y))
     reg("moodboard:addResource", lambda x, y: mb.add_resource(conn(), x, y))
@@ -390,6 +397,7 @@ def register_studio_handlers(
         reg("training:live", lambda rid: training.live(rid))
         reg("training:snapshots", lambda rid: training.snapshots(rid))
         reg("training:exportSnapshot", lambda rid, step: training.export_snapshot(rid, step))
+        reg("training:extractLora", lambda rid, rank: training.extract_lora(rid, rank))
     if review is not None:
         reg("training:startReview", lambda rid, inp=None: review.start(rid, inp))
         reg("training:review", lambda rid: review.result(rid))

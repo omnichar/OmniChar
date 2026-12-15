@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from inline_core.errors import ComponentError
+
 reqs = pytest.importorskip("inline_core.models.moss.requirements")
 
 
@@ -52,7 +54,8 @@ def test_another_familys_files_are_never_a_fallback(monkeypatch, tmp_path) -> No
 def test_a_dropdown_pick_cannot_leave_its_category(monkeypatch, tmp_path) -> None:
     root = _models_root(monkeypatch, tmp_path)
     _write(root, "vae", "secret.safetensors")
-    assert reqs.resolve_diffusion({"model": "../vae/secret.safetensors"}) is None
+    with pytest.raises(ComponentError):
+        reqs.resolve_diffusion({"model": "../vae/secret.safetensors"})
     picked = _write(root, "diffusion_models", "my_moss_finetune.safetensors")
     assert reqs.resolve_diffusion({"model": picked.name}) == picked
 

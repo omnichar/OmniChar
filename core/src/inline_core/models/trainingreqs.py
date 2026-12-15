@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import Any
 
 from ..config import models_dir
+from ..training.full_vram import TRAIN_FULL
 from .requirements import ModelComponent
 
 #: The node types this provider answers for.
-TRAINING_NODES = ("train/lora",)
+TRAINING_NODES = ("train/lora", TRAIN_FULL)
 
 
 def _hyperparams(params: dict[str, Any] | None) -> dict[str, Any]:

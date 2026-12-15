@@ -262,3 +262,20 @@ def test_a_finished_run_records_its_summary(tmp_path: Path) -> None:
     assert run["finalLoss"] == 0.4
     assert run["trainedMs"] is None
     assert training._with_summary({"id": "other"})["finalLoss"] is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_non_finite_loss_never_reaches_the_summary() -> None:
+    from types import SimpleNamespace
+
+    from inline_core.studio.training import Training
+
+    training = Training.__new__(Training)
+    sent: list[dict[str, Any]] = []
+    training._losses = {}  # pyright: ignore[reportPrivateUsage]
+    training._live = {}  # pyright: ignore[reportPrivateUsage]
+    training._events = SimpleNamespace(broadcast=lambda _c, p: sent.append(p))  # type: ignore[assignment]  # pyright: ignore[reportPrivateUsage]
+    training._persist = lambda _r, _p: None  # type: ignore[method-assign]  # pyright: ignore[reportPrivateUsage]
+    for step, loss in enumerate((0.5, float("nan"), float("inf"), 0.3), start=1):
+        training._on_progress("r", {"step": step, "loss": loss})  # pyright: ignore[reportPrivateUsage]
+    assert training._losses["r"] == [0.5, 0.3]  # pyright: ignore[reportPrivateUsage]
+    assert [e.get("loss") for e in sent] == [0.5, None, None, 0.3]

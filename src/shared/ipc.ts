@@ -195,6 +195,8 @@ export const IpcChannels = {
     live: 'training:live',
     /** Copy one snapshot into models/loras/ so a Load LoRA node can pick it. */
     exportSnapshot: 'training:exportSnapshot',
+    /** Distil a finished full fine-tune into a LoRA in models/loras/. */
+    extractLora: 'training:extractLora',
     /** Render every checkpoint of a finished run on fixed prompts and score each still. */
     startReview: 'training:startReview',
     /** The run's review: live while rendering, else the one saved beside its renders, else null. */
@@ -296,6 +298,8 @@ export const IpcChannels = {
     addTrainDataset: 'moodboard:addTrainDataset',
     addCaption: 'moodboard:addCaption',
     addTrainer: 'moodboard:addTrainer',
+    addFinetune: 'moodboard:addFinetune',
+    addExtractLora: 'moodboard:addExtractLora',
     addLossGraph: 'moodboard:addLossGraph',
     addLogTail: 'moodboard:addLogTail',
     addResource: 'moodboard:addResource',
@@ -708,6 +712,8 @@ export interface InlineStudioApi {
      * is written, so this is a retry for a run that predates that, or whose copy failed.
      */
     exportSnapshot(runId: string, step: number): Promise<Result<{ path: string }>>
+    /** Starts in the background; the run's `outputLoraPath` is set when it finishes. */
+    extractLora(runId: string, rank: number): Promise<Result<TrainingRun>>
     /**
      * Render each saved LoRA of a finished run on the same prompts and seed, then score each still.
      * Refused while training holds the GPU, for video architectures, and past 24 renders unconfirmed.
@@ -867,6 +873,10 @@ export interface InlineStudioApi {
     addCaption(x: number, y: number): Promise<Result<MoodboardItem>>
     /** Run a LoRA training job (run/stop/resume). */
     addTrainer(x: number, y: number): Promise<Result<MoodboardItem>>
+    /** Run a full fine-tune of a base model (run/stop/resume). */
+    addFinetune(x: number, y: number): Promise<Result<MoodboardItem>>
+    /** Distil a wired fine-tune into a LoRA. */
+    addExtractLora(x: number, y: number): Promise<Result<MoodboardItem>>
     /** Plot a run's loss curve. */
     addLossGraph(x: number, y: number): Promise<Result<MoodboardItem>>
     /** A log tail that shows whatever run is wired into it. */

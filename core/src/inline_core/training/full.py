@@ -163,11 +163,18 @@ def finish(
     rank = int(hp.get("extractRank", extract.DEFAULT_RANK) or 0)
     lora_out = manifest.get("extractPath")
     if rank > 0 and lora_out:
-        protocol.progress(steps, steps, status=f"extracting a rank-{rank} LoRA")
+        label = f"extracting a rank-{rank} LoRA"
+        protocol.progress(steps, steps, status=label)
+        # About ten updates: each status is a run-log line, and the log keeps only 200.
+        def report(done: int, total: int) -> None:
+            if done == total or done % max(1, total // 10) == 0:
+                protocol.progress(steps, steps, status=f"{label} · {done}/{total} layers")
+
         extract.extract(
             arch, base_file, out, rank, str(lora_out),
             {**{k: v for k, v in meta.items() if k != "inline_mode"},
              "inline_mode": "extracted", "inline_extracted_from": Path(out).name},
             device=str(device),
+            on_layer=report,
         )
     return out

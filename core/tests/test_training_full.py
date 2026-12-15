@@ -406,6 +406,38 @@ def test_extraction_reproduces_a_low_rank_change(
     assert lora["layers.0.proj.k.alpha"].item() == 2.0
 
 
+def test_randomized_low_rank_is_as_close_as_the_exact_svd() -> None:
+    gen = torch.Generator().manual_seed(3)
+    # A few strong directions over a long tail, on a layer big enough to take the randomized path.
+    strong = torch.randn(384, 12, generator=gen) @ torch.randn(12, 768, generator=gen)
+    delta = strong + 0.05 * torch.randn(384, 768, generator=gen)
+    down, up = extract.low_rank(delta, 12)
+    assert down.shape == (12, 768) and up.shape == (384, 12)
+    u, s, vh = torch.linalg.svd(delta, full_matrices=False)
+    exact = (u[:, :12] * s[:12]) @ vh[:12]
+    ours = torch.linalg.norm(delta - up @ down)
+    best = torch.linalg.norm(delta - exact)
+    assert ours <= best * 1.01
+
+
+def test_extraction_reports_each_layer_it_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(archs, "get", lambda key: _tiny_arch())
+    base = _write_base(tmp_path / "base.safetensors", dtype=torch.float32)
+    tensors = safetensors_torch.load_file(str(base))
+    tensors["layers.0.proj.qkv.weight"][4:8] += 1.0
+    tuned = tmp_path / "tuned.safetensors"
+    safetensors_torch.save_file(tensors, str(tuned))
+    seen: list[tuple[int, int]] = []
+    extract.extract(
+        archs.MOSS_IMAGE, str(base), str(tuned), 2, str(tmp_path / "l.safetensors"), {},
+        on_layer=lambda done, total: seen.append((done, total)),
+    )
+    assert seen and seen[-1][0] == seen[-1][1]
+    assert [d for d, _ in seen] == list(range(1, len(seen) + 1))
+
+
 def test_extraction_refuses_an_unchanged_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

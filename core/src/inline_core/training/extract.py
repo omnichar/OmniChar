@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -13,15 +14,25 @@ if TYPE_CHECKING:
     import torch
 
 DEFAULT_RANK = 64
+# Randomized SVD headroom: enough that its top-rank error matches the exact SVD's.
+_OVERSAMPLE = 16
+_POWER_ITERS = 4
 
 
 def low_rank(delta: torch.Tensor, rank: int) -> tuple[torch.Tensor, torch.Tensor]:
     """(down, up) with ``up @ down`` the best rank-``rank`` approximation of ``delta``."""
     import torch
 
-    u, s, vh = torch.linalg.svd(delta.float(), full_matrices=False)
-    r = max(1, min(rank, s.numel()))
-    return vh[:r].contiguous(), (u[:, :r] * s[:r]).contiguous()
+    delta = delta.float()
+    smallest = min(delta.shape)
+    r = max(1, min(rank, smallest))
+    q = r + _OVERSAMPLE
+    if q >= smallest:
+        u, s, vh = torch.linalg.svd(delta, full_matrices=False)
+        return vh[:r].contiguous(), (u[:, :r] * s[:r]).contiguous()
+    # Only the top r directions are kept, so a full SVD of a 3072x12288 layer is wasted work.
+    u, s, v = torch.svd_lowrank(delta, q=q, niter=_POWER_ITERS)
+    return v[:, :r].T.contiguous(), (u[:, :r] * s[:r]).contiguous()
 
 
 def _targeted(stem: str, targets: list[str]) -> bool:
@@ -36,6 +47,7 @@ def extract(
     out_path: str,
     metadata: dict[str, str],
     device: str = "cpu",
+    on_layer: Callable[[int, int], None] | None = None,
 ) -> int:
     """Write the LoRA and return its layer count; refuses a fine-tune that changed nothing."""
     import torch
@@ -54,10 +66,14 @@ def extract(
             raise ComponentError(
                 f"{Path(tuned_file).name} is not a fine-tune of {Path(base_file).name}."
             )
-        for name, source in export.model_sources(arch_key, base.keys()).items():
-            stem = name.removesuffix(".weight")
-            if stem == name or not _targeted(stem, targets):
-                continue
+        sources = [
+            (name.removesuffix(".weight"), source)
+            for name, source in export.model_sources(arch_key, base.keys()).items()
+            if name.endswith(".weight") and _targeted(name.removesuffix(".weight"), targets)
+        ]
+        for done, (stem, source) in enumerate(sources, start=1):
+            if on_layer is not None:
+                on_layer(done, len(sources))
             before = export.model_tensor(base, source, device).float()
             if before.ndim != 2:
                 continue

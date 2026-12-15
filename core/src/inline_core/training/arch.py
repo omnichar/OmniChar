@@ -211,11 +211,26 @@ class TrainingArch:
     #: Rewrites the finished adapter into the published checkpoint's key names, for an arch whose
     #: names differ from the port's. Without it the LoRA only ever loads back into Inline.
     export_keys: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    #: Prepended to every exported key so ComfyUI and diffusers load the file; loads strip it.
+    export_prefix: str = ""
     #: The video VAE's frame grid, or None for an arch that only trains on stills.
     clip: ClipGrid | None = None
     #: Per-mode overrides of ``target_modules``, for an arch whose training shapes reach different
     #: Linears. Absent means every mode adapts the same set.
     mode_target_modules: dict[str, list[str]] | None = None
+
+
+#: For an arch trained under its ComfyUI checkpoint's own module names.
+_COMFY_PREFIX = "diffusion_model."
+#: For an arch trained under diffusers names: ComfyUI maps these, and diffusers requires it.
+_DIFFUSERS_PREFIX = "transformer."
+
+
+def exported(arch: TrainingArch, state: dict[str, Any]) -> dict[str, Any]:
+    """A finished adapter in the key names other tools load."""
+    if arch.export_keys is not None:
+        state = arch.export_keys(state)
+    return {f"{arch.export_prefix}{k}": v for k, v in state.items()}
 
 
 # --- Z-Image -------------------------------------------------------------------------------------
@@ -578,6 +593,7 @@ ARCHS: dict[str, TrainingArch] = {
         # The pipeline negates the output before handing it to FlowMatchEuler as the velocity.
         target=lambda clean, noise: clean - noise,
         forward=_zimage_forward,
+        export_prefix=_DIFFUSERS_PREFIX,
     ),
     KREA2: TrainingArch(
         key=KREA2,
@@ -586,6 +602,7 @@ ARCHS: dict[str, TrainingArch] = {
         timestep=lambda sigma: sigma,
         target=lambda clean, noise: noise - clean,
         forward=_krea2_forward,
+        export_prefix=_DIFFUSERS_PREFIX,
     ),
     FLUX1: TrainingArch(
         key=FLUX1,
@@ -597,6 +614,7 @@ ARCHS: dict[str, TrainingArch] = {
         timestep=lambda sigma: sigma,
         target=lambda clean, noise: noise - clean,
         forward=_flux1_forward,
+        export_prefix=_DIFFUSERS_PREFIX,
     ),
     FLUX2: TrainingArch(
         key=FLUX2,
@@ -607,6 +625,7 @@ ARCHS: dict[str, TrainingArch] = {
         timestep=lambda sigma: sigma,
         target=lambda clean, noise: noise - clean,
         forward=_flux2_forward,
+        export_prefix=_DIFFUSERS_PREFIX,
     ),
     MOSS_IMAGE: TrainingArch(
         key=MOSS_IMAGE,
@@ -616,6 +635,7 @@ ARCHS: dict[str, TrainingArch] = {
         timestep=lambda sigma: sigma * 1000.0,
         target=lambda clean, noise: noise - clean,
         forward=_moss_forward,
+        export_prefix=_COMFY_PREFIX,
     ),
     IDEOGRAM46: TrainingArch(
         key=IDEOGRAM46,
@@ -625,6 +645,7 @@ ARCHS: dict[str, TrainingArch] = {
         timestep=lambda sigma: 1.0 - sigma,
         target=lambda clean, noise: clean - noise,
         forward=_ideogram46_forward,
+        export_prefix=_COMFY_PREFIX,
     ),
     MINIMAX_H3: TrainingArch(
         key=MINIMAX_H3,

@@ -87,8 +87,7 @@ def extract(
             state[f"{stem}.alpha"] = torch.tensor(float(down.shape[0]))
     if not state:
         raise ComponentError("This fine-tune does not differ from its base in any LoRA layer.")
-    if arch.export_keys is not None:
-        state = arch.export_keys(state)
+    state = archs.exported(arch, state)
     target = Path(out_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f".{target.name}.partial")

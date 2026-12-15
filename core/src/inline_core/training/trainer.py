@@ -15,7 +15,7 @@ import json
 import random
 import signal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from . import arch as archs
 from . import cache, full_vram, models, protocol
@@ -105,8 +105,9 @@ def _load_init_lora(
 
     if not warm_startable(arch):
         raise ValueError(f"{arch.key} can only continue from its last checkpoint, not a snapshot.")
-    loaded: dict[str, Any] = load_file(str(path))
-    state = {k: v for k, v in loaded.items() if not k.endswith(".alpha")}
+    loaded = cast(dict[str, Any], load_file(str(path)))
+    prefix: str = arch.export_prefix
+    state = {k.removeprefix(prefix): v for k, v in loaded.items() if not k.endswith(".alpha")}
     model = accelerator.unwrap_model(transformer)
     result: Any = set_peft_model_state_dict(model, state)
     unexpected: list[str] = list(getattr(result, "unexpected_keys", None) or [])
@@ -135,8 +136,15 @@ def _provenance(manifest: dict[str, Any], arch: archs.TrainingArch, alpha: int) 
         "inline_steps": str(hp.get("steps", "")),
         "inline_resolution": str(hp.get("resolution", "")),
         "inline_scope": str(hp.get("loraScope", "")),
+        **_trigger(manifest),
         **_licence(arch.key),
     }
+
+
+def _trigger(manifest: dict[str, Any]) -> dict[str, str]:
+    """The phrase prompts must start with, in the modelspec key other tools show beside the LoRA."""
+    trigger = str(manifest.get("triggerWord") or "").strip()
+    return {"modelspec.trigger_phrase": trigger} if trigger else {}
 
 
 def _licence(arch: str) -> dict[str, str]:
@@ -175,8 +183,7 @@ def _save_lora(
     }
     for key in [k for k in state if k.endswith(".lora_A.weight")]:
         state[f"{key[: -len('.lora_A.weight')]}.alpha"] = torch.tensor(float(alpha))
-    if arch.export_keys is not None:
-        state = arch.export_keys(state)
+    state = archs.exported(arch, state)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     # An adapter that cannot say which base it trained on loads onto the wrong one and degrades
     # silently rather than raising, so the answer travels in the file.

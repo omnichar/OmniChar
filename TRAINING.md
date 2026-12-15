@@ -426,7 +426,9 @@ To keep the peak down, the VAE and text encoder are loaded first, used to cache 
 
 A full fine-tune trains the base model's own transformer weights instead of an adapter beside them,
 and writes a new model file. It covers Krea 2, MOSS-Image and Ideogram 4.6. For the short version,
-see [Fine-tune a base model in the README](README.md#fine-tune-a-base-model).
+see [Fine-tune a base model in the README](README.md#fine-tune-a-base-model); each model has its
+own page: [Krea 2](training-guides/finetuning/krea-2.md), [Ideogram 4.6](training-guides/finetuning/ideogram-4-6.md) and
+[MOSS-Image](training-guides/finetuning/moss-image.md).
 
 ### Starting it
 

@@ -48,3 +48,7 @@ From [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image). NF4 is
 | Batch size      | 1                                  | 1               |
 
 The character run took 88 minutes start to finish, about 3.6s per step, with 8.8GB in use. The dataset, the LoRA and 16 renders are public: [inlineresearch/lin-moss-image-lora](https://huggingface.co/datasets/inlineresearch/lin-moss-image-lora).
+
+## Train every weight instead
+
+A full fine-tune of MOSS-Image writes a new base model rather than a LoRA: [Fine-tune MOSS-Image](finetuning/moss-image.md).

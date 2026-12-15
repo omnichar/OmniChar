@@ -40,20 +40,19 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 
 ## Supported models
 
-<!-- The VRAM column mirrors TRAINING.md#benchmark-results and the fine-tune column the minimums in
-     "Fine-tune a base model" below; change those first, then here. -->
+<!-- The VRAM column mirrors TRAINING.md#benchmark-results and the fine-tune column full_vram.py; change those first. -->
 
-| Model                                                                    | Train | Generate | Trains on a 16GB card   | Full fine-tune                            |
-| ------------------------------------------------------------------------ | ----- | -------- | ----------------------- | ----------------------------------------- |
-| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                | yes   | yes      | yes, ~8.6GB             | no                                        |
-| [FLUX.1](https://bfl.ai/blog/flux-1) dev (4-bit)                         | yes   | yes      | yes, ~10.4GB            | no                                        |
-| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                              | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](#fine-tune-a-base-model) |
-| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)      | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](#fine-tune-a-base-model) |
-| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                  | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](#fine-tune-a-base-model) |
-| Z-Image Turbo                                                            | yes   | yes      | yes, ~13.4GB            | no                                        |
-| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound) | yes   | yes      | yes but slowly, ~12.7GB | no                                        |
-| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)      | yes   | yes      | no, wants 48GB          | no                                        |
-| Hosted models (API Nodes)                                                | no    | yes      | no GPU needed           | no                                        |
+| Model                                                                    | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               |
+| ------------------------------------------------------------------------ | ----- | -------- | ----------------------- | ------------------------------------------------------------ |
+| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                | yes   | yes      | yes, ~8.6GB             | no                                                           |
+| [FLUX.1](https://bfl.ai/blog/flux-1) dev (4-bit)                         | yes   | yes      | yes, ~10.4GB            | no                                                           |
+| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                              | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       |
+| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)      | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   |
+| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                  | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) |
+| Z-Image Turbo                                                            | yes   | yes      | yes, ~13.4GB            | no                                                           |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound) | yes   | yes      | yes but slowly, ~12.7GB | no                                                           |
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)      | yes   | yes      | no, wants 48GB          | no                                                           |
+| Hosted models (API Nodes)                                                | no    | yes      | no GPU needed           | no                                                           |
 
 Those are training peaks at 512px, except Ideogram 4.6 at 704px, which keeps the blocks a card
 cannot hold in system RAM and so trains in 4.0GB on a 6GB card. Training is cheaper than
@@ -308,44 +307,23 @@ transformer weights and writes a new model, the same size as the one it started 
 when a high-rank LoRA still cannot hold a look, or when you want a house model that every prompt
 starts from with no adapter to load.
 
-Three models fine-tune: **Krea 2**, **MOSS-Image** and **Ideogram 4.6**. Each starts from its bf16
-base, because an int8 or 4-bit file has no full-precision weights to train. Krea 2 starts from RAW.
-
 ![The Fine-tune a base model graph: Load Dataset with 10 captioned images, Caption, Fine-tune Model set to MOSS-Image, Graph and Extract LoRA, with the training settings open](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/finetune-graph.png)
 
-```
-[ Load Dataset ] --> [ Caption ] --> [ Fine-tune Model ] --> [ Graph ]
-                                             |
-                                             +--> [ Extract LoRA ]
-```
-
-Add **Fine-tune a base model (graph)** from the Training section of the Add node menu, or add a
-**Fine-tune Model** node on its own. A Train LoRA node always trains a LoRA. The finished model is
-written to `models/diffusion_models/`, so the model's Generate node lists it under **Diffusion
-model**. **Extract LoRA** then saves the change as a rank 64 LoRA (about 0.3GB on Krea 2) that you
-can share or load on another build of the same model.
+Add **Fine-tune a base model (graph)** from the Training section of the Add node menu. The finished
+model lands in `models/diffusion_models/`, where the model's Generate node lists it, and **Extract
+LoRA** saves the change as a rank 64 LoRA you can share. Each model has its own page with its files,
+measured numbers, renders and licence:
 
 <!-- Mirrors TRAINING.md#full-fine-tune-benchmark-results and full_vram.py; change all three together. -->
 
-| Model        | Base              | VRAM needed at 1024px |
-| ------------ | ----------------- | --------------------- |
-| Krea 2       | RAW, bf16         | 64GB                  |
-| Ideogram 4.6 | dev, bf16         | 48GB                  |
-| MOSS-Image   | SFT or Base, bf16 | 24GB                  |
+| Model                                                      | Trains from       | Card needed |
+| ---------------------------------------------------------- | ----------------- | ----------- |
+| [Krea 2](training-guides/finetuning/krea-2.md)             | RAW, bf16         | 64GB        |
+| [Ideogram 4.6](training-guides/finetuning/ideogram-4-6.md) | dev, bf16         | 48GB        |
+| [MOSS-Image](training-guides/finetuning/moss-image.md)     | SFT or Base, bf16 | 24GB        |
 
-Each minimum comes from a measured run, see the
-[benchmark results](TRAINING.md#full-fine-tune-benchmark-results). A run uses one GPU, and the Run
-button stays off, with the reason, on a card below the minimum. The defaults are learning rate
-1e-5 (2e-6 for Ideogram 4.6), 2000 steps at 1024px, 100 warmup steps and gradient clipping at 1.0, training the transformer
-blocks with embeddings and norms frozen.
-
-Ideogram 4.6 is released under a non-commercial licence, and a fine-tune of it is a derivative: the
-file carries the licence notice in its metadata, so keep it there if you share the model.
-
-To try it, the 26 image and caption pairs in
-[`inlineresearch/krea2-skin-lora`](https://huggingface.co/datasets/inlineresearch/krea2-skin-lora)
-import straight into a dataset. [TRAINING.md](TRAINING.md#full-fine-tune) covers the memory recipe,
-checkpoints and every setting.
+Start with the [fine-tuning overview](training-guides/finetuning/README.md). [TRAINING.md](TRAINING.md#full-fine-tune)
+covers the memory recipe, checkpoints and every setting.
 
 ## Generate
 

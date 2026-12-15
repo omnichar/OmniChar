@@ -48,3 +48,7 @@ Only the frozen base is quantized; the LoRA trains at full precision. Our publis
 ## Licence
 
 Read [Krea 2 licensing](https://www.krea.ai/krea-2-licensing) before commercial use.
+
+## Train every weight instead
+
+A full fine-tune of Krea 2 writes a new base model rather than a LoRA: [Fine-tune Krea 2](finetuning/krea-2.md).

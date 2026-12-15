@@ -62,3 +62,7 @@ From [ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ide
 ## Licence
 
 [Ideogram Non-Commercial Model Agreement](https://github.com/ideogram-oss/ideogram4.6/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL): non-commercial use, plus commercial use under US$1M in annual revenue. A LoRA you share must ship with the licence and Ideogram's notice; OmniChar writes the notice into every Ideogram LoRA's metadata.
+
+## Train every weight instead
+
+A full fine-tune of Ideogram 4.6 writes a new base model rather than a LoRA: [Fine-tune Ideogram 4.6](finetuning/ideogram-4-6.md).

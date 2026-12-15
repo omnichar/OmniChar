@@ -1,4 +1,4 @@
-# LoRA training guides
+# Training guides
 
 One page per architecture: what card it needs, which files to download, the steps, and settings that worked. Every number is measured, and each page says on which GPU.
 
@@ -12,5 +12,19 @@ One page per architecture: what card it needs, which files to download, the step
 | Ideogram 4.6       | [Ideogram](https://ideogram.ai/) | 6GB, int8 base, 32GB RAM     | [ideogram-4-6.md](ideogram-4-6.md) |
 | MiniMax H3 (video) | MiniMax                          | 16GB, slowly                 | [minimax-h3.md](minimax-h3.md)     |
 | LTX-2.5 (video)    | Lightricks                       | 48GB                         | [ltx-2-5.md](ltx-2-5.md)           |
+
+## Full fine-tune guides
+
+A full fine-tune trains every weight of the base and writes a new model. Three models support it:
+
+| Model        | Trains from       | Card needed | Guide                                                    |
+| ------------ | ----------------- | ----------- | -------------------------------------------------------- |
+| Krea 2       | RAW, bf16         | 64GB        | [finetuning/krea-2.md](finetuning/krea-2.md)             |
+| Ideogram 4.6 | dev, bf16         | 48GB        | [finetuning/ideogram-4-6.md](finetuning/ideogram-4-6.md) |
+| MOSS-Image   | SFT or Base, bf16 | 24GB        | [finetuning/moss-image.md](finetuning/moss-image.md)     |
+
+Start with the [fine-tuning overview](finetuning/README.md).
+
+## How the LoRA guides run
 
 Every guide uses the same Trainer graph: **Load Dataset** into **Train LoRA**, with the settings in the node's Adjust panel. [TRAINING.md](../TRAINING.md) covers the Trainer itself: datasets, checkpoint review, stop and resume, and the full benchmark tables.

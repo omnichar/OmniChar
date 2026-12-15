@@ -40,20 +40,20 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 
 ## Supported models
 
-<!-- The VRAM column mirrors TRAINING.md#benchmark-results, which is the source of truth. Change it
-     there first, then here. It is the only figure this file repeats from another. -->
+<!-- The VRAM column mirrors TRAINING.md#benchmark-results and the fine-tune column the minimums in
+     "Fine-tune a base model" below; change those first, then here. -->
 
-| Model                                                                    | Train | Generate | Trains on a 16GB card   |
-| ------------------------------------------------------------------------ | ----- | -------- | ----------------------- |
-| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                | yes   | yes      | yes, ~8.6GB             |
-| [FLUX.1](https://bfl.ai/blog/flux-1) dev (4-bit)                         | yes   | yes      | yes, ~10.4GB            |
-| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                              | yes   | yes      | yes, ~11.9GB            |
-| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)      | yes   | yes      | yes, ~6.5GB             |
-| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                  | yes   | yes      | yes, ~11.0GB; 6GB works |
-| Z-Image Turbo                                                            | yes   | yes      | yes, ~13.4GB            |
-| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound) | yes   | yes      | yes but slowly, ~12.7GB |
-| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)      | yes   | yes      | no, wants 48GB          |
-| Hosted models (API Nodes)                                                | no    | yes      | no GPU needed           |
+| Model                                                                    | Train | Generate | Trains on a 16GB card   | Full fine-tune                            |
+| ------------------------------------------------------------------------ | ----- | -------- | ----------------------- | ----------------------------------------- |
+| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                | yes   | yes      | yes, ~8.6GB             | no                                        |
+| [FLUX.1](https://bfl.ai/blog/flux-1) dev (4-bit)                         | yes   | yes      | yes, ~10.4GB            | no                                        |
+| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                              | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](#fine-tune-a-base-model) |
+| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)      | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](#fine-tune-a-base-model) |
+| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                  | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](#fine-tune-a-base-model) |
+| Z-Image Turbo                                                            | yes   | yes      | yes, ~13.4GB            | no                                        |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound) | yes   | yes      | yes but slowly, ~12.7GB | no                                        |
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)      | yes   | yes      | no, wants 48GB          | no                                        |
+| Hosted models (API Nodes)                                                | no    | yes      | no GPU needed           | no                                        |
 
 Those are training peaks at 512px, except Ideogram 4.6 at 704px, which keeps the blocks a card
 cannot hold in system RAM and so trains in 4.0GB on a 6GB card. Training is cheaper than

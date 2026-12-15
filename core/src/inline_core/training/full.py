@@ -35,6 +35,7 @@ def provenance(manifest: dict[str, Any], arch: str) -> dict[str, str]:
         "inline_resolution": str(hp.get("resolution", "")),
         "inline_scope": str(hp.get("fullScope") or "blocks"),
         "inline_learning_rate": str(hp.get("learningRate", "")),
+        **trainer._trigger(manifest),  # pyright: ignore[reportPrivateUsage]
         **trainer._licence(arch),  # pyright: ignore[reportPrivateUsage]
     }
 

@@ -37,16 +37,21 @@ def test_snapshots_are_off_by_default() -> None:
 def test_a_snapshot_is_named_for_its_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     written: dict[str, Any] = {}
 
-    def fake_save(model: Any, path: str, *, alpha: int, arch: Any) -> None:
+    def fake_save(
+        model: Any, path: str, *, alpha: int, arch: Any, provenance: dict[str, str]
+    ) -> None:
         written["path"] = path
         written["alpha"] = alpha
+        written["provenance"] = provenance
         Path(path).write_bytes(b"")
 
     monkeypatch.setattr(trainer, "_save_lora", fake_save)
-    trainer._save_snapshot(_Accelerator(), object(), tmp_path / "snapshots", 750, 16, _arch())
+    meta = {"modelspec.trigger_phrase": "sera", "inline_steps": "1000"}
+    trainer._save_snapshot(_Accelerator(), object(), tmp_path / "snapshots", 750, 16, _arch(), meta)
 
     assert written["path"].endswith("step-000750.safetensors")
     assert written["alpha"] == 16
+    assert written["provenance"] == {"modelspec.trigger_phrase": "sera", "inline_steps": "750"}
     assert (tmp_path / "snapshots" / "step-000750.safetensors").exists()
 
 
@@ -57,12 +62,14 @@ def test_a_snapshot_goes_through_the_exporting_saver(
     port's own key names, so it would load nowhere but here, which was the original bug."""
     seen: dict[str, Any] = {}
 
-    def fake_save(model: Any, path: str, *, alpha: int, arch: Any) -> None:
+    def fake_save(
+        model: Any, path: str, *, alpha: int, arch: Any, provenance: dict[str, str]
+    ) -> None:
         seen["arch"] = arch
         Path(path).write_bytes(b"")
 
     monkeypatch.setattr(trainer, "_save_lora", fake_save)
     exporter = _arch(export=lambda state: state)
-    trainer._save_snapshot(_Accelerator(), object(), tmp_path, 100, 8, exporter)
+    trainer._save_snapshot(_Accelerator(), object(), tmp_path, 100, 8, exporter, {})
 
     assert seen["arch"].export_keys is exporter.export_keys

@@ -197,6 +197,7 @@ def _save_snapshot(
     step: int,
     alpha: int,
     arch: archs.TrainingArch,
+    provenance: dict[str, str],
 ) -> None:
     """A usable LoRA at this step, so a run can be judged before it finishes or after it is stopped.
 
@@ -205,7 +206,11 @@ def _save_snapshot(
     """
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"step-{step:06d}.safetensors"
-    _save_lora(accelerator.unwrap_model(transformer), str(path), alpha=alpha, arch=arch)
+    # A step file is downloaded like the final one, so it carries the same trigger and licence.
+    meta = {**provenance, "inline_steps": str(step)}
+    _save_lora(
+        accelerator.unwrap_model(transformer), str(path), alpha=alpha, arch=arch, provenance=meta
+    )
     protocol.snapshot(str(path), step)
 
 
@@ -446,14 +451,18 @@ def train(manifest: dict[str, Any]) -> str | None:
             if accelerator.is_main_process:
                 protocol.checkpoint(str(ckpt_dir))
                 if snapshots is not None and done != steps:
-                    _save_snapshot(accelerator, transformer, snapshots, done, lora_alpha, arch)
+                    meta = _provenance(manifest, arch, lora_alpha)
+                    _save_snapshot(
+                        accelerator, transformer, snapshots, done, lora_alpha, arch, meta
+                    )
 
     if stop.flagged:
         _save_checkpoint(accelerator, transformer, optimizer, ckpt_dir, step)
         # Always, whatever the snapshot setting says. Stopping at step 900 of 1500 otherwise leaves
         # resume state and nothing loadable, so the work done so far is unreachable.
         if accelerator.is_main_process:
-            _save_snapshot(accelerator, transformer, snapshots_dir, step, lora_alpha, arch)
+            meta = _provenance(manifest, arch, lora_alpha)
+            _save_snapshot(accelerator, transformer, snapshots_dir, step, lora_alpha, arch, meta)
         return None  # cooperative cancel: a checkpoint exists, so the run is resumable
 
     accelerator.wait_for_everyone()

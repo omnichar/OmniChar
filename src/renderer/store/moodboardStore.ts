@@ -85,7 +85,12 @@ interface MoodboardState {
   /** Utility: a read-only host-telemetry node (no handles). */
   addResource: (x: number, y: number) => Promise<MoodboardItem | null>
   /** A training node on this canvas. Same channels the Trainer graph uses, on the studio surface. */
-  addTrainingNode: (kind: TrainingNodeKind, x: number, y: number) => Promise<MoodboardItem | null>
+  addTrainingNode: (
+    kind: TrainingNodeKind,
+    x: number,
+    y: number,
+    data?: Record<string, unknown>,
+  ) => Promise<MoodboardItem | null>
   addLayer: (x: number, y: number) => Promise<void>
   addDirector: (x: number, y: number) => Promise<MoodboardItem | null>
   addTrim: (x: number, y: number) => Promise<MoodboardItem | null>
@@ -530,7 +535,7 @@ export const useMoodboardStore = create<MoodboardState>((set, get) => ({
     }
   },
 
-  addTrainingNode: async (kind, x, y) => {
+  addTrainingNode: async (kind, x, y, data) => {
     try {
       get().record()
       const m = studio().moodboard
@@ -553,8 +558,14 @@ export const useMoodboardStore = create<MoodboardState>((set, get) => ({
         set({ error: res.error })
         return null
       }
-      set((s) => ({ items: [...s.items, res.value] }))
-      return res.value
+      let item = res.value
+      // Patched before it reaches the board: mounted on defaults, a trainer asks for the default arch's models.
+      if (data && Object.keys(data).length) {
+        const patched = await m.updateItem(item.id, { data: { ...item.data, ...data } })
+        if (patched.ok) item = patched.value
+      }
+      set((s) => ({ items: [...s.items, item] }))
+      return item
     } catch (e) {
       set({ error: ipcErrorMessage(e) })
       return null

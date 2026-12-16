@@ -94,4 +94,27 @@ describe('buildGraphFromRecipe', () => {
     expect(patched[loaderId]).toBeUndefined()
     expect(wires).toHaveLength(1)
   })
+
+  it('creates a training node with its settings in one call', async () => {
+    const given: (Record<string, unknown> | undefined)[] = []
+    useMoodboardStore.setState({
+      addTrainingNode: async (kind, _x, _y, data) => {
+        given.push(data)
+        return stub(kind)
+      },
+    })
+    const hyperparams = { arch: 'ideogram-4.6', trainingType: 'full' }
+    const recipe = {
+      version: 1,
+      app: 'inline-studio',
+      target: 'ft',
+      graph: { items: [{ id: 'ft', type: 'train/full', data: { hyperparams }, x: 0, y: 0 }] },
+    } as unknown as Recipe
+
+    await buildGraphFromRecipe(recipe, { x: 0, y: 0 })
+
+    expect(given).toEqual([{ hyperparams }])
+    // A second write after creation is what let the node mount on its defaults first.
+    expect(patched).toEqual({})
+  })
 })

@@ -102,11 +102,8 @@ export async function buildGraphFromRecipe(recipe: Recipe, drop: Point): Promise
       it.type === 'train/loss' ||
       it.type === 'log/tail'
     ) {
-      created = await store.addTrainingNode(it.type, x, y)
       // Settings travel; the dataset and run they were bound to do not.
-      if (created && Object.keys(data).length) {
-        await store.updateItem(created.id, { data: { ...created.data, ...data } }, false)
-      }
+      created = await store.addTrainingNode(it.type, x, y, data)
     } else if (it.type === 'resource') {
       created = await store.addResource(x, y)
     } else if (it.type === 'asset' || it.type === 'frame') {

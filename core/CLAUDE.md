@@ -388,6 +388,17 @@ uv run pytest -q                          # tests (no GPU; model code is import-
   `NodeRunner` + `register_<name>(registry, store, policy)`) and an `__init__.py` re-exporting it;
   add a `try/except ImportError` block in `server/bootstrap.py`; add an optional-deps extra in
   `pyproject.toml`. Copy `models/zimage/` - it's the reference.
+- **New trainable arch** → settle two things before it ships, each with a measured likeness number,
+  not an argument:
+  - **Distillation.** A step-distilled base (few steps, no CFG pass) needs a de-distill training
+    adapter, or an undistilled build to train on. Without one the LoRA spends its rank fighting the
+    distillation, and the face drifts. Record the decision as a comment on the arch's `_ENV` entry in
+    `training/models.py`, the way FLUX.1, LTX and MOSS already do. Ideogram 4.6 shipped without this
+    check.
+  - **ComfyUI export.** Every exported layer must patch in ComfyUI (prefix rule in
+    `tests/test_lora_export_keys.py`), and the same LoRA, prompt and seed must render as close to
+    OmniChar's likeness in ComfyUI as it does here. Full key coverage alone passed an Ideogram LoRA
+    that scored 0.76 in ComfyUI against 0.84 in Core.
 - **New low-level primitive** → descriptor in `graph/primitives.py`; its runner lands with the C2 work
   (build a component in `components/`, wire it through `encode`/`sample`/`vae` and the sampler seam).
 - **New `/v1` route** → add it in `server/app.py`, shape the JSON in `server/serialize.py`, keep errors

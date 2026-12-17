@@ -262,6 +262,25 @@ _ADAPTER_SOURCE = {
 }
 
 
+#: Archs whose trainer fuses a ``trainingAdapter`` named in the hyperparams.
+ADAPTER_ARCHS = frozenset({archs.IDEOGRAM46})
+
+
+def training_adapter(models_dir: str, arch: str, name: str) -> str | None:
+    """The named frozen adapter in ``loras/``; a bare filename only, as Cloud passes it through."""
+    name = name.strip()
+    if not name:
+        return None
+    if arch not in ADAPTER_ARCHS:
+        raise RuntimeError(f"A training adapter is not supported for {arch} yet.")
+    if Path(name).name != name or name.startswith(".") or not name.endswith(".safetensors"):
+        raise RuntimeError("A training adapter is a .safetensors filename in models/loras/.")
+    path = Path(models_dir) / "loras" / name
+    if not path.is_file():
+        raise RuntimeError(f"Training adapter {name} is not in models/loras/.")
+    return str(path)
+
+
 def compute_dtype() -> Any:
     """bf16 wherever torch will take it, deliberately including Turing.
 
@@ -665,6 +684,7 @@ def load_transformer(
     dtype: Any,
     quant: Any = None,
     resolution: int = 1024,
+    adapter: str | None = None,
 ) -> Any:
     """The base transformer (frozen, optionally quantized), with a training adapter fused first."""
     from ..device.policy import Quantization
@@ -720,7 +740,7 @@ def load_transformer(
     if arch == archs.IDEOGRAM46:
         from . import ideogram46
 
-        return ideogram46.load_base(diffusion, device, dtype, quant, resolution)
+        return ideogram46.load_base(diffusion, device, dtype, quant, resolution, adapter)
     if arch == archs.KREA2:
         return loaders.load_krea2_transformer(
             diffusion, dtype, quant, device=device, loras=loras

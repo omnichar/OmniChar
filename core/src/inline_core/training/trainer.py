@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from . import arch as archs
-from . import cache, full_vram, models, protocol, schedule
+from . import cache, full_vram, likeness_defaults, models, noise_share, protocol, schedule
+from . import ema as emas
 
 
 class _Stop:
@@ -277,7 +278,8 @@ def train(manifest: dict[str, Any]) -> str | None:
     from ..device.policy import Quantization
 
     arch = archs.get(manifest.get("arch"))
-    hp = manifest["hyperparams"]
+    # Cloud pods send only what the user changed, so the measured defaults are applied here too.
+    hp = likeness_defaults.apply(arch.key, manifest["hyperparams"])
     steps = int(hp["steps"])
     save_every = max(1, int(hp.get("saveEvery", 250)))
     resolution = int(hp.get("resolution", 1024))
@@ -294,6 +296,12 @@ def train(manifest: dict[str, Any]) -> str | None:
     # minutes, and the failure it catches only surfaces once the base finally loads.
     models.check_device(arch.key)
     models.check_base_mappable(manifest["modelsDir"], arch.key, manifest["baseMode"])
+    # Refused here rather than after twenty minutes of precache.
+    adapter = models.training_adapter(
+        manifest["modelsDir"], arch.key, str(hp.get("trainingAdapter") or "")
+    )
+    low_noise = noise_share.settings(arch.key, hp)
+    ema_decay = float(hp.get("emaDecay") or 0.0)
     full_run = full_vram.is_full(hp)
     if full_run:
         full_vram.check(
@@ -343,7 +351,8 @@ def train(manifest: dict[str, Any]) -> str | None:
     protocol.progress(0, steps, status=f"loading model ({plan})")
     print(_vram_note("VRAM after caching, before the base loads"), flush=True)
     transformer = models.load_transformer(
-        manifest["modelsDir"], arch.key, manifest["baseMode"], str(device), dtype, quant, resolution
+        manifest["modelsDir"], arch.key, manifest["baseMode"], str(device), dtype, quant,
+        resolution, adapter=adapter,
     )
     print(_vram_note("VRAM after the base loaded"), flush=True)
     transformer.requires_grad_(False)
@@ -406,6 +415,13 @@ def train(manifest: dict[str, Any]) -> str | None:
         _load_init_lora(accelerator, transformer, Path(init_lora), arch)
         start = max(0, int(manifest.get("startStep") or 0))
 
+    ema = emas.LoraEma(lora_params, ema_decay) if ema_decay else None
+    if ema is not None and resume_from:
+        ema.load(Path(resume_from))
+    if low_noise is not None:
+        print(f"Low-noise share {low_noise[0]:.0%} from {low_noise[1]:.0%} of the run "
+              f"(model default {noise_share.default_share(arch.key, shift):.1%})", flush=True)
+
     base_lr = float(hp["learningRate"])
     # No warmup here: warmupSteps defaults to 100 for every run, and adapters have never warmed up.
     lr_schedule = str(hp.get("lrSchedule") or schedule.CONSTANT)
@@ -434,7 +450,9 @@ def train(manifest: dict[str, Any]) -> str | None:
         item = _to_device(source, device, dtype)
         clean = item["latent"]  # (C, H, W) for the image archs, (C, F, H, W) for H3
         noise = torch.randn_like(clean)
-        sigma = arch.sigma(device, shift)  # scalar noise fraction in (0, 1)
+        # Scalar noise fraction in (0, 1).
+        mean = noise_share.mean_at(arch.key, shift, step, steps, low_noise)
+        sigma = arch.sigma(device, shift, mean) if mean else arch.sigma(device, shift)
         noisy = (1 - sigma) * clean + sigma * noise
         target = arch.target(clean, noise)
 
@@ -453,6 +471,8 @@ def train(manifest: dict[str, Any]) -> str | None:
             accelerator.backward(loss)
             optimizer.step()
             optimizer.zero_grad()
+            if ema is not None and accelerator.sync_gradients:
+                ema.update()
 
         done = step + 1
         protocol.progress(
@@ -461,29 +481,38 @@ def train(manifest: dict[str, Any]) -> str | None:
         if done % save_every == 0 or done == steps:
             _save_checkpoint(accelerator, transformer, optimizer, ckpt_dir, done)
             if accelerator.is_main_process:
+                if ema is not None:
+                    ema.save(ckpt_dir)
                 protocol.checkpoint(str(ckpt_dir))
                 if snapshots is not None and done != steps:
                     meta = _provenance(manifest, arch, lora_alpha)
-                    _save_snapshot(
-                        accelerator, transformer, snapshots, done, lora_alpha, arch, meta
-                    )
+                    with emas.averaged(ema):
+                        _save_snapshot(
+                            accelerator, transformer, snapshots, done, lora_alpha, arch, meta
+                        )
 
     if stop.flagged:
         _save_checkpoint(accelerator, transformer, optimizer, ckpt_dir, step)
+        if ema is not None and accelerator.is_main_process:
+            ema.save(ckpt_dir)
         # Always, whatever the snapshot setting says. Stopping at step 900 of 1500 otherwise leaves
         # resume state and nothing loadable, so the work done so far is unreachable.
         if accelerator.is_main_process:
             meta = _provenance(manifest, arch, lora_alpha)
-            _save_snapshot(accelerator, transformer, snapshots_dir, step, lora_alpha, arch, meta)
+            with emas.averaged(ema):
+                _save_snapshot(
+                    accelerator, transformer, snapshots_dir, step, lora_alpha, arch, meta
+                )
         return None  # cooperative cancel: a checkpoint exists, so the run is resumable
 
     accelerator.wait_for_everyone()
     if accelerator.is_main_process:
-        _save_lora(
-            accelerator.unwrap_model(transformer),
-            manifest["outputPath"],
-            alpha=lora_alpha,
-            arch=arch,
-            provenance=_provenance(manifest, arch, lora_alpha),
-        )
+        with emas.averaged(ema):
+            _save_lora(
+                accelerator.unwrap_model(transformer),
+                manifest["outputPath"],
+                alpha=lora_alpha,
+                arch=arch,
+                provenance=_provenance(manifest, arch, lora_alpha),
+            )
     return manifest["outputPath"]

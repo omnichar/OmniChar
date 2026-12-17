@@ -36,6 +36,7 @@ import { NumberField } from './NumberField'
 import { hyperparamsFor } from './trainingDefaults'
 import { FullFinetuneFields } from './FullFinetuneFields'
 import { ExtractLoraSettings } from './ExtractLoraSettings'
+import { TrainingLikenessFields } from './TrainingLikenessFields'
 import { TrainingScheduleFields } from './TrainingScheduleFields'
 
 /** Base checkpoints per architecture, recommended first. */
@@ -542,6 +543,8 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       </span>
 
       <TrainingScheduleFields hp={hp} set={set} video={clipGrid !== null} />
+
+      <TrainingLikenessFields arch={arch} hp={hp} set={set} />
 
       {gpus.length > 1 && (
         <div className="flex flex-col gap-1 text-[11px] text-zinc-400">

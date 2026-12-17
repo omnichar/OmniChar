@@ -14,6 +14,8 @@ import time
 import uuid
 from typing import Any
 
+from ..training import likeness_defaults
+
 # The hyperparam fields that also get their own columns for querying/display.
 _DEFAULT_HYPERPARAMS: dict[str, Any] = {
     # Defaulted so a run row written before Krea 2 existed still resumes as Z-Image.
@@ -54,7 +56,8 @@ def merged_hyperparams(hyperparams: dict[str, Any]) -> dict[str, Any]:
     """The defaults under what the caller sent, with the full fine-tune ones for a full run."""
     full = str(hyperparams.get("trainingType") or "lora") == "full"
     if not full:
-        return {**_DEFAULT_HYPERPARAMS, **hyperparams}
+        merged = {**_DEFAULT_HYPERPARAMS, **hyperparams}
+        return likeness_defaults.apply(str(merged["arch"]), merged)
     rate = FULL_LEARNING_RATES.get(str(hyperparams.get("arch")), FULL_DEFAULTS["learningRate"])
     return {**_DEFAULT_HYPERPARAMS, **FULL_DEFAULTS, "learningRate": rate, **hyperparams}
 

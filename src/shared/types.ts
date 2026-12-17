@@ -942,6 +942,14 @@ export interface TrainingHyperparams {
   lrSchedule?: TrainingLrSchedule
   /** Cosine-with-restarts cycles. Defaults to 3. */
   lrCycles?: number
+  /** Share of steps below noise 0.5, where faces are learned; 0 keeps the model's own. Per-arch default. */
+  lowNoiseShare?: number
+  /** Fraction of the run before `lowNoiseShare` applies. Defaults to 0, the whole run. */
+  lowNoiseFrom?: number
+  /** Decay of the adapter's moving average, which is what gets saved; 0 is off. Per-arch default. */
+  emaDecay?: number
+  /** A `.safetensors` in `models/loras/` fused into the base while training, never into the output. */
+  trainingAdapter?: string
 }
 
 /** A training run over a dataset, producing a LoRA `.safetensors`. */

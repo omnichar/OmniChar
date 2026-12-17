@@ -201,7 +201,7 @@ class TrainingArch:
     key: str
     target_modules: list[str]
     #: (device, shift) -> a scalar noise fraction in (0, 1).
-    sigma: Callable[[Any, float], Any]
+    sigma: Callable[..., Any]
     #: sigma -> the normalized timestep the model expects alongside that noise level.
     timestep: Callable[[Any], Any]
     #: (clean, noise) -> what the model is trained to predict.
@@ -236,12 +236,12 @@ def exported(arch: TrainingArch, state: dict[str, Any]) -> dict[str, Any]:
 # --- Z-Image -------------------------------------------------------------------------------------
 
 
-def _zimage_sigma(device: Any, shift: float) -> Any:
+def _zimage_sigma(device: Any, shift: float, mean: float = 0.0) -> Any:
     import torch
 
     # Logit-normal noise fraction (denser near the middle, as flow-match trainers favor), then
     # Z-Image's static resolution shift so training visits the noise levels inference does.
-    u = torch.sigmoid(torch.randn((), device=device))
+    u = torch.sigmoid(mean + torch.randn((), device=device))
     return shift * u / (1.0 + (shift - 1.0) * u)
 
 
@@ -265,7 +265,7 @@ def _zimage_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str,
 _PATCH = 2
 
 
-def _krea2_sigma(device: Any, shift: float) -> Any:
+def _krea2_sigma(device: Any, shift: float, mean: float = 0.0) -> Any:
     import torch
 
     # The diffusers reference samples an index into the *unshifted* 1000-step schedule with a
@@ -273,7 +273,7 @@ def _krea2_sigma(device: Any, shift: float) -> Any:
     # use_dynamic_shifting is on). `shift` is unused - Krea 2's shift is resolution dependent and
     # applied at inference, not baked into the training distribution.
     del shift
-    return torch.sigmoid(torch.randn((), device=device))
+    return torch.sigmoid(mean + torch.randn((), device=device))
 
 
 def _krea2_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:
@@ -317,14 +317,14 @@ def _krea2_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, 
 _FLUX1_TRAIN_GUIDANCE = 1.0
 
 
-def _flux1_sigma(device: Any, shift: float) -> Any:
+def _flux1_sigma(device: Any, shift: float, mean: float = 0.0) -> Any:
     import torch
 
     # Logit-normal, matching the reference trainers. FLUX.1's shift is resolution dependent and
     # computed at inference (``calculate_shift``), so it is not baked into the training
     # distribution - the same reasoning as Krea 2 and FLUX.2.
     del shift
-    return torch.sigmoid(torch.randn((), device=device))
+    return torch.sigmoid(mean + torch.randn((), device=device))
 
 
 def _flux1_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:
@@ -371,14 +371,14 @@ def _flux1_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, 
 # --- FLUX.2 ---------------------------------------------------------------------------------------
 
 
-def _flux2_sigma(device: Any, shift: float) -> Any:
+def _flux2_sigma(device: Any, shift: float, mean: float = 0.0) -> Any:
     import torch
 
     # Logit-normal, matching the reference trainers. FLUX.2's shift is resolution dependent and
     # computed at inference (``compute_empirical_mu``), so it is not baked into the training
     # distribution - the same reasoning as Krea 2.
     del shift
-    return torch.sigmoid(torch.randn((), device=device))
+    return torch.sigmoid(mean + torch.randn((), device=device))
 
 
 def _flux2_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:
@@ -424,12 +424,12 @@ _MOSS_TARGETS = [
 ]
 
 
-def _moss_sigma(device: Any, shift: float) -> Any:
+def _moss_sigma(device: Any, shift: float, mean: float = 0.0) -> Any:
     import torch
 
     # Unshifted: MOSS trained on a shift-1 grid; inference's shift 5 only places its steps.
     del shift
-    return torch.sigmoid(torch.randn((), device=device))
+    return torch.sigmoid(mean + torch.randn((), device=device))
 
 
 def _moss_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:
@@ -446,11 +446,11 @@ _IDEOGRAM46_TARGETS = [
 ]
 
 
-def _ideogram46_sigma(device: Any, shift: float) -> Any:
+def _ideogram46_sigma(device: Any, shift: float, mean: float = 0.0) -> Any:
     import torch
 
     # ``shift`` carries the resolution-aware logit-normal mean the precache computed, std 1.
-    return torch.sigmoid(shift + torch.randn((), device=device))
+    return torch.sigmoid(shift + mean + torch.randn((), device=device))
 
 
 def _ideogram46_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:

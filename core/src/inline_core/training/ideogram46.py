@@ -194,9 +194,17 @@ def forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -
     return fw.velocity(transformer, cond, noisy.unsqueeze(0), timestep.reshape(1).float())[0]
 
 
-def load_base(file: str, device: str, dtype: Any, quant: Any, resolution: int = 1024) -> Any:
+def load_base(
+    file: str,
+    device: str,
+    dtype: Any,
+    quant: Any,
+    resolution: int = 1024,
+    adapter: str | None = None,
+) -> Any:
     """The frozen base, its int8 layers trainable through, with checkpointing installed for it."""
     from ..device.policy import Quantization
+    from ..graph.loader_runners import LoraRef
     from ..models.ideogram46.load import build_transformer
     from .moss import enable_checkpointing
 
@@ -207,6 +215,8 @@ def load_base(file: str, device: str, dtype: Any, quant: Any, resolution: int = 
         dtype,
         Quantization.NONE if int8 else quant,
         device="cpu" if swapping else device,
+        # Fused before any int8 storage, so the training adapter is exact on both precisions.
+        loras=(LoraRef(file=adapter, strength=1.0),) if adapter else (),
         convrot_int8=int8,
     )
     if swapping:

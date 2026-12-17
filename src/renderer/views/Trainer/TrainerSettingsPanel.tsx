@@ -36,6 +36,7 @@ import { NumberField } from './NumberField'
 import { hyperparamsFor } from './trainingDefaults'
 import { FullFinetuneFields } from './FullFinetuneFields'
 import { ExtractLoraSettings } from './ExtractLoraSettings'
+import { TrainingScheduleFields } from './TrainingScheduleFields'
 
 /** Base checkpoints per architecture, recommended first. */
 const BASES: Record<TrainingArch, { value: TrainingBaseMode; label: string }[]> = {
@@ -539,6 +540,8 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
         Dropout trains some steps without the caption so the LoRA holds without the trigger. Flip
         mirrors every image, doubling the dataset - wrong for text or anything asymmetric.
       </span>
+
+      <TrainingScheduleFields hp={hp} set={set} video={clipGrid !== null} />
 
       {gpus.length > 1 && (
         <div className="flex flex-col gap-1 text-[11px] text-zinc-400">

@@ -872,6 +872,7 @@ export type TrainingType = 'lora' | 'full'
 
 /** `blocks` keeps embeddings and norms frozen, which is steadier on a small dataset. */
 export type TrainingFullScope = 'blocks' | 'all'
+export type TrainingLrSchedule = 'constant' | 'cosine' | 'cosine_restarts'
 
 /** Training hyperparameters (persisted as JSON on a run). */
 export interface TrainingHyperparams {
@@ -935,6 +936,12 @@ export interface TrainingHyperparams {
   gpuIds: number[]
   /** Filename (no extension) for the produced LoRA. Blank = derived from the run name. */
   outputName?: string
+  /** Train each still at its own aspect, no more pixels than the square. Off by default; clips stay square. */
+  aspectBuckets?: boolean
+  /** Defaults to `constant`. Restarts return to the full rate `lrCycles` times over the run. */
+  lrSchedule?: TrainingLrSchedule
+  /** Cosine-with-restarts cycles. Defaults to 3. */
+  lrCycles?: number
 }
 
 /** A training run over a dataset, producing a LoRA `.safetensors`. */

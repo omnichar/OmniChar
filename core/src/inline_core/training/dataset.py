@@ -3,9 +3,9 @@ embeddings **once**, up front, so the VAE + text encoder can be freed and the lo
 transformer + LoRA (the big low-VRAM win).
 
 The orchestrator exports the dataset as ``NNNN.<img>`` + ``NNNN.txt`` (caption) pairs. Images are
-center-cropped to a square ``resolution``; aspect-ratio bucketing is a follow-up. Training
-conditioning must mirror inference exactly or the LoRA learns against an embedding the generation
-path never produces, so each arch reuses its own pipeline's encoder rather than a copy of it.
+center-cropped to a square ``resolution``, or to an aspect bucket no larger (``buckets.py``).
+Training conditioning must mirror inference exactly or the LoRA learns against an embedding the
+generation path never produces, so each arch reuses its own pipeline's encoder, not a copy.
 """
 
 from __future__ import annotations
@@ -147,11 +147,20 @@ def _square(image: Any, resolution: int, flip: bool = False) -> Any:
     return img.transpose(Image.FLIP_LEFT_RIGHT) if flip else img
 
 
-def _to_tensor(image: Any, resolution: int, flip: bool = False) -> Any:
+def _to_tensor(
+    image: Any, resolution: int, flip: bool = False, bucketed: bool = False
+) -> Any:
     import numpy as np
     import torch
 
-    arr = np.asarray(_square(image, resolution, flip), dtype="float32") / 127.5 - 1.0
+    from . import buckets
+
+    if bucketed:
+        width, height = image.size
+        shaped = buckets.fit(image, buckets.bucket_for(int(width), int(height), resolution), flip)
+    else:
+        shaped = _square(image, resolution, flip)
+    arr = np.asarray(shaped, dtype="float32") / 127.5 - 1.0
     return torch.from_numpy(arr).permute(2, 0, 1)  # CHW
 
 
@@ -187,6 +196,7 @@ def precache(
     dtype: Any,
     resolution: int,
     flip: bool = False,
+    bucketed: bool = False,
 ) -> list[dict[str, Any]]:
     """Return one cached item per image/caption pair, as CPU tensors.
 
@@ -205,7 +215,7 @@ def precache(
     for img_path, caption in pairs:
         for mirrored in (False, True) if flip else (False,):
             pixels = (
-                _to_tensor(Image.open(img_path), resolution, mirrored)
+                _to_tensor(Image.open(img_path), resolution, mirrored, bucketed)
                 .to(device, dtype)
                 .unsqueeze(0)
             )

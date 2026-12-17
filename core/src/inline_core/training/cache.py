@@ -36,6 +36,7 @@ def build(
     clip_frames: int = 1,
     clip_window: str = "start",
     training_mode: str = archs.MODE_CLIP,
+    bucketed: bool = False,
     cache_dir: str | None = None,
     on_status: Callable[[str], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, float]:
@@ -55,6 +56,9 @@ def build(
         # A motion run caches a different shape of item, so it must not read a clip run's latents.
         "training_mode": training_mode,
     }
+    # Only when on, so a cache written before buckets existed still matches a square run.
+    if bucketed:
+        settings["buckets"] = True
     # Only for a family whose members encode differently: klein 4B and 9B caption through
     # different-width encoders, so one's cache is the wrong shape for the other. Added rather than
     # always present because every key here changes the fingerprint, and an arch whose base cannot
@@ -82,7 +86,8 @@ def build(
     items, unconditional, shift = _encode(
         dataset_dir, models_dir, arch, device, dtype, resolution,
         base_mode=base_mode, flip=flip, dropout=dropout, clip_frames=clip_frames,
-        clip_window=clip_window, training_mode=training_mode, on_status=on_status,
+        clip_window=clip_window, training_mode=training_mode, bucketed=bucketed,
+        on_status=on_status,
     )
     if cache_dir and key is not None:
         store.save(Path(cache_dir), key, items, unconditional, shift)
@@ -103,6 +108,7 @@ def _encode(
     clip_frames: int = 1,
     clip_window: str = "start",
     training_mode: str = archs.MODE_CLIP,
+    bucketed: bool = False,
     on_status: Callable[[str], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, float]:
     if arch == archs.MINIMAX_H3:
@@ -128,13 +134,15 @@ def _encode(
 
         return ideogram46.precache(
             dataset_dir, models_dir, device, dtype, resolution, flip, dropout > 0,
-            mode=training_mode, on_status=on_status,
+            mode=training_mode, on_status=on_status, bucketed=bucketed,
         )
 
     # Before the encoders, not after: this is the cheap check and they are the expensive load.
     ds.check_usable(dataset_dir, arch)
     encoders = models.load_encoders(models_dir, arch, device, dtype, base_mode)
-    items = ds.precache(dataset_dir, encoders, arch, device, dtype, resolution, flip=flip)
+    items = ds.precache(
+        dataset_dir, encoders, arch, device, dtype, resolution, flip=flip, bucketed=bucketed
+    )
     unconditional = ds.precache_empty(encoders, arch, device) if dropout > 0 else None
     shift = float(encoders.scheduler.config.get("shift", 1.0) or 1.0)
     models.free_encoders(encoders)

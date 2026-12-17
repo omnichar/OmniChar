@@ -88,6 +88,10 @@ def train(
         float(hp["learningRate"]),
         warmup=int(hp.get("warmupSteps", DEFAULT_WARMUP)),
         max_grad_norm=float(hp.get("maxGradNorm", DEFAULT_MAX_GRAD_NORM)),
+        # The stepper counts optimizer updates, one per `accumulate` loop steps.
+        steps=-(-steps // accumulate),
+        lr_schedule=str(hp.get("lrSchedule") or "constant"),
+        cycles=max(1, int(hp.get("lrCycles") or 1)),
     )
     print(f"Training {sum(p.numel() for _, p in named) / 1e9:.2f}B weights ({scope})", flush=True)
 

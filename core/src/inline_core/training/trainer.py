@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from . import arch as archs
-from . import cache, full_vram, models, protocol
+from . import cache, full_vram, models, protocol, schedule
 
 
 class _Stop:
@@ -313,6 +313,8 @@ def train(manifest: dict[str, Any]) -> str | None:
         clip_frames=archs.clip_frames(arch, hp.get("clipSeconds")),
         clip_window=str(hp.get("clipWindow") or "start"),
         training_mode=str(hp.get("trainingMode") or archs.MODE_CLIP),
+        # Video archs keep their square crop: a clip's frame grid is sized off one resolution.
+        bucketed=bool(hp.get("aspectBuckets")) and arch.clip is None,
         cache_dir=manifest.get("precacheDir"),
         on_status=lambda text: protocol.progress(0, steps, status=text),
     )
@@ -404,6 +406,10 @@ def train(manifest: dict[str, Any]) -> str | None:
         _load_init_lora(accelerator, transformer, Path(init_lora), arch)
         start = max(0, int(manifest.get("startStep") or 0))
 
+    base_lr = float(hp["learningRate"])
+    # No warmup here: warmupSteps defaults to 100 for every run, and adapters have never warmed up.
+    lr_schedule = str(hp.get("lrSchedule") or schedule.CONSTANT)
+    lr_cycles = max(1, int(hp.get("lrCycles") or 1))
     snapshots_dir = Path(manifest.get("snapshotDir") or (ckpt_dir.parent / "snapshots"))
     snapshots = snapshots_dir if bool(hp.get("saveSnapshots")) else None
 
@@ -432,6 +438,12 @@ def train(manifest: dict[str, Any]) -> str | None:
         noisy = (1 - sigma) * clean + sigma * noise
         target = arch.target(clean, noise)
 
+        if lr_schedule != schedule.CONSTANT:
+            # Set every micro-step; with accumulation the update reads the boundary step's rate.
+            set_learning_rate(
+                optimizer,
+                schedule.lr_at(base_lr, step, steps, schedule=lr_schedule, cycles=lr_cycles),
+            )
         with accelerator.accumulate(transformer):
             # save_on_cpu wraps only the forward: its unpack hooks travel with the saved tensors
             # into backward and pull them back to the GPU there.

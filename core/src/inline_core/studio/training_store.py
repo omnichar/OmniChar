@@ -38,6 +38,10 @@ _DEFAULT_HYPERPARAMS: dict[str, Any] = {
     "extractRank": 64,
     "warmupSteps": 100,
     "maxGradNorm": 1.0,
+    # Off by default: a square crop is what every LoRA trained so far was measured with.
+    "aspectBuckets": False,
+    "lrSchedule": "constant",
+    "lrCycles": 3,
 }
 
 #: Full fine-tune defaults: every weight moves, so the rate is ten times an adapter's lower.

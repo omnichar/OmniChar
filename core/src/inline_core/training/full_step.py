@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import arch as archs
-from . import full_vram
+from . import full_vram, schedule
 
 if TYPE_CHECKING:
     import torch
@@ -75,7 +75,7 @@ def make_optimizer(param: torch.nn.Parameter, lr: float) -> torch.optim.Optimize
 
 
 def warmup_lr(base: float, step: int, warmup: int) -> float:
-    return base if warmup <= 0 else base * min(1.0, (step + 1) / warmup)
+    return schedule.lr_at(base, step, step + 1, warmup=warmup)
 
 
 class FusedStepper:
@@ -88,8 +88,13 @@ class FusedStepper:
         warmup: int = DEFAULT_WARMUP,
         max_grad_norm: float = DEFAULT_MAX_GRAD_NORM,
         optimizer: Callable[[torch.nn.Parameter, float], torch.optim.Optimizer] = make_optimizer,
+        *,
+        steps: int = 0,
+        lr_schedule: str = schedule.CONSTANT,
+        cycles: int = 1,
     ) -> None:
         self.lr, self.warmup, self.max_grad_norm = lr, warmup, max_grad_norm
+        self.steps, self.lr_schedule, self.cycles = steps, lr_schedule, cycles
         self.step_index = 0
         #: Off between accumulation boundaries, so the grad keeps accumulating instead of stepping.
         self.stepping = True
@@ -111,7 +116,10 @@ class FusedStepper:
             grad = grad * torch.clamp(self.max_grad_norm / (norm + 1e-6), max=1.0)
         optimizer = self.optimizers[self._by_param[id(param)]]
         for group in optimizer.param_groups:
-            group["lr"] = warmup_lr(self.lr, self.step_index, self.warmup)
+            group["lr"] = schedule.lr_at(
+                self.lr, self.step_index, self.steps, schedule=self.lr_schedule,
+                cycles=self.cycles, warmup=self.warmup,
+            )
         weight = param.data
         param.data = weight.float()
         param.grad = grad

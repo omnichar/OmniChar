@@ -38,6 +38,7 @@ def precache(
     want_unconditional: bool,
     mode: str = "",
     on_status: Callable[[str], None] | None = None,
+    bucketed: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, float]:
     """Every target as image tokens, its reference as reference tokens, its caption as features."""
     from . import arch as archs
@@ -59,7 +60,7 @@ def precache(
     size = snap_resolution(resolution)
     say(f"encoding {len(triples)} image(s) at {size}px")
     root = Path(models_dir)
-    items = _encode_pixels(root, triples, device, dtype, size, flip, edit)
+    items = _encode_pixels(root, triples, device, dtype, size, flip, edit, bucketed)
     say("encoding captions")
     unconditional = _encode_captions(root, items, device, dtype, want_unconditional)
     return items, unconditional, logit_mean(size)
@@ -67,7 +68,8 @@ def precache(
 
 def _encode_pixels(
     root: Path,
-    triples: list[Any], device: str, dtype: Any, size: int, flip: bool, edit: bool
+    triples: list[Any], device: str, dtype: Any, size: int, flip: bool, edit: bool,
+    bucketed: bool = False,
 ) -> list[dict[str, Any]]:
     import torch
     from PIL import Image
@@ -75,7 +77,13 @@ def _encode_pixels(
     from ..models.ideogram46 import encoders
     from ..models.ideogram46 import packing as pk
     from ..models.ideogram46 import requirements as reqs
+    from . import buckets
     from . import dataset as ds
+
+    def shape(image: Any, bucket: tuple[int, int], mirrored: bool) -> Any:
+        if bucketed:
+            return buckets.fit(image, bucket, mirrored)
+        return ds._square(image, size, mirrored)  # pyright: ignore[reportPrivateUsage]
 
     vae_file = reqs.resolve_vae(root=root)
     if vae_file is None:
@@ -85,8 +93,11 @@ def _encode_pixels(
     items: list[dict[str, Any]] = []
     with torch.no_grad():
         for triple in triples:
+            opened = Image.open(triple.target)
+            # The target picks the bucket and its before image shares it, so the pair aligns.
+            bucket = buckets.bucket_for(opened.width, opened.height, size)
             for mirrored in (False, True) if flip else (False,):
-                target = ds._square(Image.open(triple.target), size, mirrored)  # pyright: ignore[reportPrivateUsage]
+                target = shape(opened, bucket, mirrored)
                 z = pk.encode_pixels(vae, pk.to_pixels(target, device), torch.bfloat16)
                 tokens, grid = codec.image_tokens(z)
                 item: dict[str, Any] = {
@@ -95,7 +106,7 @@ def _encode_pixels(
                     "caption": triple.caption,
                 }
                 if edit and triple.reference is not None:
-                    before = ds._square(Image.open(triple.reference), size, mirrored)  # pyright: ignore[reportPrivateUsage]
+                    before = shape(Image.open(triple.reference), bucket, mirrored)
                     rz = pk.encode_pixels(vae, pk.to_pixels(before, device), torch.bfloat16)
                     ref, ref_grid = codec.reference_tokens(rz)
                     item["ref"] = ref.cpu()

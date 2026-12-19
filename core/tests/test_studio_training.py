@@ -446,3 +446,17 @@ def test_the_training_subprocess_respects_a_callers_alloc_conf(
     env = _subprocess_env([2, 3])
     assert env["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
     assert env["CUDA_VISIBLE_DEVICES"] == "2,3"
+
+
+def test_trained_caption_adds_the_trigger_once() -> None:
+    from inline_core.studio.training import trained_caption
+
+    assert trained_caption("ohwx", "a woman by a window") == "ohwx, a woman by a window"
+    # Already named, in any case or position: added again it would train the token twice.
+    assert trained_caption("ohwx", "ohwx, a woman by a window") == "ohwx, a woman by a window"
+    assert trained_caption("OHWX", "photo of ohwx smiling") == "photo of ohwx smiling"
+    # Only a whole word counts: a longer token or a different number is not the trigger.
+    assert trained_caption("selena5", "selena55 on a beach") == "selena5, selena55 on a beach"
+    assert trained_caption("selena5", "selena4 on a beach") == "selena5, selena4 on a beach"
+    assert trained_caption("", " plain ") == "plain"
+    assert trained_caption(" ohwx ", "") == "ohwx"

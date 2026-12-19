@@ -43,6 +43,16 @@ from .training_live import LiveRun
 
 _CAPTION_EXT = ".txt"
 
+
+def trained_caption(trigger: str, caption: str) -> str:
+    """The caption the trainer reads: the trigger in front, unless the caption already names it."""
+    trigger, caption = trigger.strip(), caption.strip()
+    # Prepending a trigger the caption already carries trained "ohwx, ohwx woman, ...".
+    if trigger and re.search(rf"(?<!\w){re.escape(trigger)}(?!\w)", caption, re.IGNORECASE):
+        return caption
+    return ", ".join(p for p in (trigger, caption) if p)
+
+
 logger = logging.getLogger("inline_core.training")
 
 
@@ -984,7 +994,7 @@ class Training:
             src = folder / self._asset_path(item["assetId"])
             dest = dataset_dir / f"{i:04d}{src.suffix.lower()}"
             shutil.copyfile(src, dest)
-            caption = ", ".join(p for p in (trigger, item["caption"].strip()) if p)
+            caption = trained_caption(trigger, item["caption"])
             dest.with_suffix(_CAPTION_EXT).write_text(caption, encoding="utf-8")
             # The export renames positionally, which destroys whatever the file was called, so a
             # Control LoRA's reference has to be re-named onto the convention the trainer reads.

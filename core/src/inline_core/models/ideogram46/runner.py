@@ -19,10 +19,10 @@ from ...media import MediaKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
 from ...runtime.store import TakeStore
-from .. import loaders
+from .. import loaders, lora_live
 from .. import pipeline_runtime as rt
 from ..comfy_int8 import is_int8_file, quantization_for
-from . import load, memory, sizes
+from . import load, lora_keys, memory, sizes
 from . import pipeline as ip
 from . import requirements as reqs
 from .character import apply_character
@@ -229,6 +229,21 @@ class Ideogram46Runner(NodeRunner):
         return NodeResult(outputs={"image": take}, takes=[take])
 
     def _pipeline(
+        self,
+        source: str,
+        vae_file: str,
+        te_file: str,
+        loras: tuple[LoraRef, ...],
+        cancel_check: Callable[[], None],
+    ) -> ip.Ideogram46Pipeline:
+        def build(fused: tuple[LoraRef, ...]) -> ip.Ideogram46Pipeline:
+            return self._base_pipeline(source, vae_file, te_file, fused, cancel_check)
+
+        return lora_live.load_with_stack(
+            build, lambda pipe: pipe.transformer, loras, label=_LABEL, translate=lora_keys.adapt
+        )
+
+    def _base_pipeline(
         self,
         source: str,
         vae_file: str,

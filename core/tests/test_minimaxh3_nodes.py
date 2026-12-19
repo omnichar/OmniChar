@@ -924,3 +924,121 @@ def test_the_packed_encoder_loads_at_the_cards_dtype_not_the_files() -> None:
     assert got["weight"] is torch.uint8, "packed nvfp4 weights are not a compute dtype"
     assert got["weight_scale"] is torch.float8_e4m3fn, "a cast scale is a silently wrong render"
     assert got["weight_scale_2"] is torch.float32
+
+
+def _h3_setup(models_root: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any, Path]:
+    from inline_core.device.policy import Quantization
+    from inline_core.models.minimaxh3 import pipeline as pl
+
+    path = _fake_checkpoint(models_root / "diffusion_models" / reqs.FL2VA_FILE, _H3_PROBE)
+    for folder in ("MiniMax-H3-text-encoder", "MiniMax-H3-processor"):
+        (models_root / "text_encoders" / folder).mkdir(parents=True, exist_ok=True)
+    for name in (reqs.VIDEO_VAE_FILE, reqs.AUDIO_VAE_FILE):
+        (models_root / "vae").mkdir(parents=True, exist_ok=True)
+        (models_root / "vae" / name).write_bytes(b"")
+    def sizes(*_a: object, **_k: object) -> dict[str, float]:
+        return {"diffusion_bytes": 40e9, "vae_bytes": 1}
+
+    monkeypatch.setattr(pl.reqs, "footprint_bytes", sizes)
+    monkeypatch.delenv("INLINE_LORA_MODE", raising=False)
+
+    class Policy(_NullPolicy):
+        def free_ram_mb(self) -> int:
+            return 200 * 1024
+
+        def quantization(self) -> Quantization:
+            return Quantization.INT8
+
+    return pl, Policy(), path
+
+
+def _h3_lora(root: Path, name: str, module: str, shape: tuple[int, int]) -> Any:
+    import torch
+    from safetensors.torch import save_file
+
+    from inline_core.graph.loader_runners import LoraRef
+
+    out, width = shape
+    file = root / name
+    save_file(
+        {
+            f"{module}.lora_A.weight": torch.ones(1, width),
+            f"{module}.lora_B.weight": torch.ones(out, 1),
+        },
+        str(file),
+    )
+    return LoraRef(str(file), 1.0)
+
+
+def test_an_h3_lora_swap_keeps_the_cached_base(
+    models_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fused LoRAs keyed the cache, so every new stack re-streamed 62 GB; live ones attach to it."""
+    torch = pytest.importorskip("torch")
+    from inline_core.models import pipeline_runtime as rt
+
+    pl, policy, path = _h3_setup(models_root, monkeypatch)
+    builds: list[object] = []
+
+    class Pipe:
+        _inline_denoiser = "transformer"
+
+        def __init__(self) -> None:
+            self.transformer = torch.nn.Sequential(torch.nn.Linear(4, 4))
+
+    def build(*_a: object, **kw: object) -> object:
+        builds.append(kw["loras"])
+        return Pipe()
+
+    monkeypatch.setattr(pl, "_build", build)
+    def none_blocked(*_a: object, **_k: object) -> list[str]:
+        return []
+
+    monkeypatch.setattr(pl, "_live_blockers", none_blocked)
+    one = _h3_lora(models_root, "one.safetensors", "0", (4, 4))
+    two = _h3_lora(models_root, "two.safetensors", "0", (4, 4))
+    rt.PIPELINES.clear()
+    try:
+        params = {"model": path.name}
+        first = pl.load_pipeline(policy, params=params, partition="fl2va", loras=(one,))
+        second = pl.load_pipeline(policy, params=params, partition="fl2va", loras=(two,))
+        assert first is second and builds == [()]
+        assert len(first.transformer[0]._forward_hooks) == 1
+    finally:
+        rt.PIPELINES.clear()
+
+
+def test_an_h3_lora_on_the_factorised_adaln_still_fuses(
+    models_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Factorisation narrows that layer to rank 8 after planning, so no live adapter fits it."""
+    pytest.importorskip("torch")
+    from inline_core.models import pipeline_runtime as rt
+
+    pl, policy, path = _h3_setup(models_root, monkeypatch)
+    builds: list[object] = []
+
+    def build(*_a: object, **kw: object) -> object:
+        builds.append(kw["loras"])
+        return object()
+
+    monkeypatch.setattr(pl, "_build", build)
+    adaln = _h3_lora(
+        models_root, "adaln.safetensors", "transformer_blocks.0.adaln_proj.linear", (96768, 2688)
+    )
+    rt.PIPELINES.clear()
+    try:
+        pl.load_pipeline(policy, params={"model": path.name}, partition="fl2va", loras=(adaln,))
+        assert builds == [(adaln,)]
+    finally:
+        rt.PIPELINES.clear()
+
+
+def test_the_h3_precheck_passes_an_attention_lora(models_root: Path) -> None:
+    pytest.importorskip("torch")
+    from inline_core.models.minimaxh3 import pipeline as pl
+
+    path = _fake_checkpoint(models_root / "diffusion_models" / reqs.FL2VA_FILE, _H3_PROBE)
+    to_q = _h3_lora(models_root, "q.safetensors", "transformer_blocks.0.attn.to_q", (7168, 5376))
+
+    assert pl._live_blockers(path, (to_q,), reshaped=True) == []

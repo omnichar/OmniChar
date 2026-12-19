@@ -30,10 +30,11 @@ from ...media import MediaKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
 from ...runtime.store import TakeStore
-from .. import cast_params, loaders
+from .. import cast_params, loaders, lora_live
 from .. import pipeline_runtime as rt
 from ..comfy_int8 import quantization_for
 from ..sampling import SamplingFamily, apply_sampling, sampling_param_fields
+from . import convert
 from . import depth_control as dc
 from . import requirements as reqs
 from .img2img import img2img_kwargs
@@ -431,6 +432,34 @@ def _apply_character(inputs: dict[str, Any]) -> _Character | None:
 
 
 def _load_pipeline(
+    policy: DevicePolicy,
+    *,
+    variant: str,
+    source: str,
+    vae: str,
+    text: str,
+    quant: Quantization = Quantization.NONE,
+    loras: tuple[LoraRef, ...] = (),
+    controlnet: str | None = None,
+    cancel_check: Callable[[], None] | None = None,
+) -> Any:
+    def load(fused: tuple[LoraRef, ...]) -> Any:
+        return _load_base(
+            policy, variant=variant, source=source, vae=vae, text=text, quant=quant,
+            loras=fused, controlnet=controlnet, cancel_check=cancel_check,
+        )
+
+    def precheck() -> list[str]:
+        # Depth control wraps the block Linears after the load, so user LoRAs must fuse before it.
+        return ["depth control wraps the targets"] if controlnet else []
+
+    return lora_live.load_with_stack(
+        load, lambda pipe: getattr(pipe, "transformer", None), loras, label="Krea 2",
+        alias=convert.module_alias, precheck=precheck,
+    )
+
+
+def _load_base(
     policy: DevicePolicy,
     *,
     variant: str,

@@ -24,7 +24,7 @@ import torch
 from ...device.memory import IGNORE_LIMITS_ENV, ignore_memory_limits
 from ...device.policy import DevicePolicy
 from ...errors import ComponentError
-from .. import loaders
+from .. import loaders, lora_live
 from .. import pipeline_runtime as rt
 from ..checkpoint import CheckpointReader
 from ..comfy_int8 import Int8Spec, int8_layers_of, marker_format
@@ -37,6 +37,7 @@ from ..offload import (
     encoder_quantization_config,
     recipe_for,
 )
+from . import lora_keys
 from . import requirements as reqs
 from .load import load_transformer
 from .vendor.packing import MINIMAX_H3_TEXT_ENCODER_LAYER
@@ -156,50 +157,89 @@ def load_pipeline(
     fit = policy.fit_estimate()
     rt.refuse_unless_forced(fit)
 
-    key = rt.PipelineKey(
-        arch="minimax-h3",
-        diffusion=str(transformer_path),
-        vae=str(video_vae_path),
-        text_encoder=str(encoder_dir),
-        # The two partitions are structurally identical, so without this they would share a cache
-        # entry and the second load would silently reuse the first partition's weights.
-        variant=partition,
-        quant=(
-            "comfy-int8" if prequantized else policy.quantization().value if quantize else "bf16"
+    reshaped = factorise_adaln or candidate.pruned
+
+    def load(fused: tuple[Any, ...]) -> Any:
+        key = rt.PipelineKey(
+            arch="minimax-h3",
+            diffusion=str(transformer_path),
+            vae=str(video_vae_path),
+            text_encoder=str(encoder_dir),
+            # The two partitions are structurally identical, so without this they would share a
+            # cache entry and the second load would silently reuse the first partition's weights.
+            variant=partition,
+            quant=(
+                "comfy-int8" if prequantized
+                else policy.quantization().value if quantize else "bf16"
+            )
+            + (f"+adaln{_adaln_rank(adaln_rank)}" if factorise_adaln else "")
+            # Part of the key because it changes where the weights are placed, not how they run.
+            + ("+staged" if staged else ""),
+            # Order- and strength-sensitive: adapters are fused, and fusing does not commute.
+            loras=loaders.lora_cache_key(fused),
         )
-        + (f"+adaln{_adaln_rank(adaln_rank)}" if factorise_adaln else "")
-        # Part of the key because it changes where the weights are placed, not just how they run.
-        + ("+staged" if staged else ""),
-        # Order- and strength-sensitive: adapters are fused, and fusing does not commute.
-        loras=loaders.lora_cache_key(loras),
+        with rt.PIPELINES.lock:
+            cached = rt.PIPELINES.get(key)
+            if cached is not None:
+                logger.info("MiniMax H3 pipeline cache hit (%s)", partition)
+                return cached
+            rt.PIPELINES.evict_stale(key)
+            # After the hit and the eviction: checked before them, the cached pipeline being
+            # replaced (or reused outright) counted against free RAM, and a second render refused.
+            _trim_heap()
+            _check_host_ram(policy, sizes, fit, quantize=quantize, prequantized=prequantized)
+            pipe = _build(
+                policy,
+                partition=partition,
+                factorise_adaln=factorise_adaln,
+                adaln_rank=adaln_rank,
+                quantize=quantize,
+                prequantized=prequantized,
+                staged=staged,
+                transformer_path=transformer_path,
+                encoder_dir=encoder_dir,
+                processor_dir=processor_dir,
+                video_vae=video_vae_path,
+                audio_vae=audio_vae,
+                loras=fused,
+            )
+            rt.PIPELINES.put(key, pipe)
+            return pipe
+
+    # Live so a LoRA swap skips the 62 GB re-stream; a stack on a reshaped AdaLN layer still fuses.
+    return lora_live.load_with_stack(
+        load, denoiser_of, loras, label="MiniMax H3", translate=lora_keys.adapt,
+        precheck=lambda: _live_blockers(transformer_path, loras, reshaped=reshaped),
     )
-    with rt.PIPELINES.lock:
-        cached = rt.PIPELINES.get(key)
-        if cached is not None:
-            logger.info("MiniMax H3 pipeline cache hit (%s)", partition)
-            return cached
-        rt.PIPELINES.evict_stale(key)
-        # After the hit and the eviction: checked before them, the cached pipeline being replaced
-        # (or reused outright) counted against free RAM, and a second render refused to start.
-        _trim_heap()
-        _check_host_ram(policy, sizes, fit, quantize=quantize, prequantized=prequantized)
-        pipe = _build(
-            policy,
-            partition=partition,
-            factorise_adaln=factorise_adaln,
-            adaln_rank=adaln_rank,
-            quantize=quantize,
-            prequantized=prequantized,
-            staged=staged,
-            transformer_path=transformer_path,
-            encoder_dir=encoder_dir,
-            processor_dir=processor_dir,
-            video_vae=video_vae_path,
-            audio_vae=audio_vae,
-            loras=loras,
+
+
+def denoiser_of(pipe: Any) -> Any:
+    """The pipeline's transformer, under whichever name its blockset gave it."""
+    return getattr(pipe, getattr(pipe, "_inline_denoiser", "transformer"), None)
+
+
+#: Verdicts per (checkpoint, stack, reshaped), so a repeat run does not re-read its LoRAs to decide.
+_VERDICTS: dict[tuple[str, tuple[tuple[str, int, int], ...], bool], list[str]] = {}
+
+
+def _live_blockers(path: Path, loras: tuple[Any, ...], *, reshaped: bool) -> list[str]:
+    """Targets that cannot go live, decided on the meta model before any of the 62 GB is read."""
+    key = (str(path), tuple(lora_live.file_identity(ref.file) for ref in loras), reshaped)
+    if key not in _VERDICTS:
+        from .load import meta_model
+
+        model = meta_model(path)
+        plans = lora_live.plan_stack(model, loras, translate=lora_keys.adapt)
+        _VERDICTS.clear()  # one entry: the stack in use, never a growing history of them
+        _VERDICTS[key] = lora_live.blockers(
+            model, plans, _reshaped_by_load if reshaped else None
         )
-        rt.PIPELINES.put(key, pipe)
-        return pipe
+    return _VERDICTS[key]
+
+
+def _reshaped_by_load(name: str) -> bool:
+    """Modules factorisation or a pruned table rebuild at another width after planning."""
+    return ".adaln_proj." in f".{name}." or name.startswith(("norm_out", "time_embedder"))
 
 
 #: Room left for the process itself, CUDA context, activations and page cache.

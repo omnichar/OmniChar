@@ -163,8 +163,7 @@ def _inputs(variant: Variant) -> tuple[Port, ...]:
         Port("model", "Diffusion model", PortKind.MODEL, required=False),
         Port("vae", "Video VAE", PortKind.VAE, required=False),
         Port("text_encoder", "Text encoder", PortKind.TEXT_ENCODER, required=False),
-        # Adapters fuse into each block as it streams, before factorisation and quantisation. A
-        # LoRA trained on either partition loads on both: they are the same architecture.
+        # Attached live to the cached model; a LoRA trained on either partition loads on both.
         Port("lora", "LoRA", PortKind.LORA, required=False),
         # Every variant takes one: the reference partition applies it by compiled references, the
         # rest by its trained adapter, which is the only route on a node with no reference channel.

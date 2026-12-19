@@ -131,3 +131,10 @@ def server_port() -> int:
         return int(raw)
     except ValueError:
         return 8848
+
+
+def lora_mode() -> str:
+    """How a LoRA stack reaches the denoiser. `INLINE_LORA_MODE`: `live` (default) or `fuse`."""
+    raw = os.environ.get("INLINE_LORA_MODE", "").strip().lower() or "live"
+    # An unknown value takes the old behaviour: the flag is a rollback, so a typo must not undo it.
+    return raw if raw in ("live", "fuse") else "fuse"

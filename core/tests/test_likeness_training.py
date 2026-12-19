@@ -98,19 +98,39 @@ def test_the_ema_averages_saves_the_average_and_restores_the_live_weights(tmp_pa
 
     param = torch.nn.Parameter(torch.zeros(2, dtype=torch.bfloat16))
     ema = LoraEma([param], 0.5)
+    with ema.applied():
+        assert param.tolist() == [0.0, 0.0]
     with torch.no_grad():
         param.fill_(2.0)
     ema.update()
-    assert ema.shadow[0].tolist() == [1.0, 1.0]
+    with torch.no_grad():
+        param.fill_(4.0)
+    ema.update()
+    # Steps weighted 0.25 and 0.5, renormalised: (0.25 * 2 + 0.5 * 4) / 0.75.
     with ema.applied():
-        assert param.tolist() == [1.0, 1.0]
-    assert param.tolist() == [2.0, 2.0]
+        assert param.float().tolist() == pytest.approx([10 / 3, 10 / 3], rel=1e-2)
+    assert param.tolist() == [4.0, 4.0]
 
     ema.save(tmp_path)
     fresh = LoraEma([param], 0.5)
     assert fresh.load(tmp_path)
-    assert fresh.shadow[0].tolist() == [1.0, 1.0]
+    assert fresh.steps == 2
+    assert fresh.shadow[0].tolist() == ema.shadow[0].tolist()
     assert not LoraEma([param], 0.5).load(tmp_path / "none")
+
+
+def test_an_early_ema_snapshot_is_not_diluted_by_the_untrained_start() -> None:
+    torch = pytest.importorskip("torch")
+    from inline_core.training.ema import LoraEma
+
+    param = torch.nn.Parameter(torch.zeros(3))
+    ema = LoraEma([param], 0.98)
+    with torch.no_grad():
+        param.fill_(1.0)
+    for _ in range(50):
+        ema.update()
+    with ema.applied():
+        assert param.tolist() == pytest.approx([1.0, 1.0, 1.0])
 
 
 def test_an_ideogram_lora_gets_the_measured_likeness_defaults() -> None:

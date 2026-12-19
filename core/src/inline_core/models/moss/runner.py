@@ -20,7 +20,7 @@ from ...media import MediaKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
 from ...runtime.store import TakeStore
-from .. import cast_params, loaders
+from .. import cast_params, loaders, lora_live
 from .. import pipeline_runtime as rt
 from ..comfy_int8 import quantization_for
 from . import load
@@ -322,6 +322,27 @@ def apply_character(inputs: dict[str, Any]) -> AppliedCharacter | None:
 
 
 def _load_pipeline(
+    policy: DevicePolicy,
+    *,
+    source: str,
+    vae: str,
+    text: str,
+    quant: Quantization,
+    loras: tuple[LoraRef, ...],
+    cancel_check: Callable[[], None],
+) -> Any:
+    def build(fused: tuple[LoraRef, ...]) -> Any:
+        return _load_base(
+            policy, source=source, vae=vae, text=text, quant=quant, loras=fused,
+            cancel_check=cancel_check,
+        )
+
+    return lora_live.load_with_stack(
+        build, lambda pipe: getattr(pipe, "transformer", None), loras, label=_LABEL
+    )
+
+
+def _load_base(
     policy: DevicePolicy,
     *,
     source: str,

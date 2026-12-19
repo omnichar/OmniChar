@@ -39,7 +39,7 @@ from ...media import MediaKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
 from ...runtime.store import TakeStore
-from .. import cast_params, loaders
+from .. import cast_params, loaders, lora_live
 from .. import pipeline_runtime as rt
 from ..cast_params import cast_param_fields
 from ..sampling import SamplingFamily, apply_sampling, sampling_param_fields
@@ -729,6 +729,33 @@ _ACTIVATION_HEADROOM_GB = 2.5
 
 
 def _load_pipeline(
+    policy: DevicePolicy,
+    *,
+    variant: V.Flux2Variant,
+    source: str,
+    config: dict[str, Any],
+    vae: str,
+    text: str,
+    quant: Quantization = Quantization.NONE,
+    loras: tuple[LoraRef, ...] = (),
+    staged: bool = False,
+    cancel_check: Callable[[], None] | None = None,
+) -> Any:
+    def load(fused: tuple[LoraRef, ...]) -> Any:
+        return _load_base(
+            policy, variant=variant, source=source, config=config, vae=vae, text=text,
+            quant=quant, loras=fused, staged=staged, cancel_check=cancel_check,
+        )
+
+    # Staged builds hold no transformer yet; the runner attaches one later, fused.
+    if staged:
+        return load(loras)
+    return lora_live.load_with_stack(
+        load, lambda pipe: getattr(pipe, "transformer", None), loras, label="FLUX.2"
+    )
+
+
+def _load_base(
     policy: DevicePolicy,
     *,
     variant: V.Flux2Variant,

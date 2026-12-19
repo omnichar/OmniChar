@@ -1,8 +1,8 @@
 """Fuse LoRA weights into an already-loaded model, in stack order.
 
-Fusing (rather than keeping adapters live) is deliberate: ``loaders.py`` caches components by a key
-that includes the stack, so a fused model *is* the cached artifact and there is no adapter state to
-get out of sync with that key.
+This is the fallback path: ``lora_live.py`` attaches a stack live by default, and a stack lands here
+only when ``INLINE_LORA_MODE=fuse`` or a target cannot take a live adapter. A fused model's cache
+key then includes the stack, so it is itself the cached artifact.
 
 Handles both key conventions we see in the wild - ComfyUI/kohya (``lora_down``/``lora_up`` + an
 optional ``alpha``) and diffusers/peft (``lora_A``/``lora_B``). Every LoRA key must resolve to a

@@ -115,6 +115,12 @@ def detect_source_layout(tensor: Any, *, head_dim: int = h3keys.HEAD_DIM) -> Row
     return detect_row_layout(row_stats(tensor.to(torch.float32)), 3, head_dim)
 
 
+def meta_model(path: Path) -> MiniMaxH3Transformer3DModel:
+    """The port on the meta device, for resolving module names without reading any weights."""
+    with torch.device("meta"):
+        return MiniMaxH3Transformer3DModel(**transformer_kwargs(read_config(path)))
+
+
 def load_transformer(
     path: Path,
     *,

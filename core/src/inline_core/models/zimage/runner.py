@@ -29,7 +29,7 @@ from ...media import MediaKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
 from ...runtime.store import TakeStore
-from .. import loaders
+from .. import loaders, lora_live
 from .. import pipeline_runtime as rt
 from ..comfy_int8 import quantization_for
 from ..sampling import SamplingFamily, apply_sampling, sampling_param_fields
@@ -343,6 +343,30 @@ def _oom(width: int, height: int, *, host: bool = False, guidance: float = 0.0) 
 
 
 def _load_pipeline(
+    policy: DevicePolicy,
+    *,
+    img2img: bool,
+    source: str,
+    mode: str,
+    vae: str,
+    text: str,
+    quant: Quantization = Quantization.NONE,
+    loras: tuple[LoraRef, ...] = (),
+    controlnet: str | None = None,
+    cancel_check: Callable[[], None] | None = None,
+) -> Any:
+    def load(fused: tuple[LoraRef, ...]) -> Any:
+        return _load_base(
+            policy, img2img=img2img, source=source, mode=mode, vae=vae, text=text, quant=quant,
+            loras=fused, controlnet=controlnet, cancel_check=cancel_check,
+        )
+
+    return lora_live.load_with_stack(
+        load, lambda pipe: getattr(pipe, "transformer", None), loras, label="Z-Image"
+    )
+
+
+def _load_base(
     policy: DevicePolicy,
     *,
     img2img: bool,

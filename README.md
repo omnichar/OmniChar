@@ -294,7 +294,8 @@ Already installed with `--extra all`? The trainer is ready. Otherwise
 [control LoRAs](TRAINING.md#control-loras) ·
 [datasets and outputs](TRAINING.md#datasets-and-outputs) ·
 [stop and resume](TRAINING.md#stop-and-resume) ·
-[trigger words](TRAINING.md#trigger-words)
+[trigger words](TRAINING.md#trigger-words) ·
+[captioning a dataset](CAPTIONING.md)
 
 A worked example: [`skin-lora-krea-2-raw`](https://huggingface.co/inlineresearch/skin-lora-krea-2-raw),
 trained here on Krea 2 RAW from the 26 pairs published as

@@ -3,7 +3,8 @@
 The full reference for Inline Studio's **Trainer**: which base to train on, what it costs in VRAM on
 a real card, and every setting that shapes the result. For the short version and a screenshot of the
 canvas, see [Train a LoRA in the README](README.md#train-a-lora). For one short page per model, see
-[training-guides/](training-guides/README.md).
+[training-guides/](training-guides/README.md). For what to write in captions, see
+[CAPTIONING.md](CAPTIONING.md).
 
 **Contents:** [The graph](#the-graph) · [Datasets and outputs](#datasets-and-outputs) ·
 [Stop and resume](#stop-and-resume) · [Trigger words](#trigger-words) ·
@@ -25,7 +26,7 @@ Five nodes, wired left to right:
 
 ## Datasets and outputs
 
-The sidebar has two training tabs. **Datasets** is where you create a dataset, give it a trigger word, add images (drag and drop from your file manager works), and edit captions. Auto-caption runs BLIP or Florence-2 locally and writes either a sentence or comma tags; the trigger word is not written into the caption, because it is prepended at training time. **Trained** lists what training has produced: finished LoRAs with their rank, step count, and resolution, their mid-run snapshots, plus any run that stopped early, each with a Resume button. (The sidebar's **Outputs** tab is the generation gallery, not training.)
+The sidebar has two training tabs. **Datasets** is where you create a dataset, give it a trigger word, add images (drag and drop from your file manager works), and edit captions. Auto-caption runs BLIP or Florence-2 locally and writes either a sentence or comma tags; the trigger word is not written into the caption, because it is prepended at training time. [CAPTIONING.md](CAPTIONING.md) covers what a caption should say. **Trained** lists what training has produced: finished LoRAs with their rank, step count, and resolution, their mid-run snapshots, plus any run that stopped early, each with a Resume button. (The sidebar's **Outputs** tab is the generation gallery, not training.)
 
 For a worked example, see [`inlineresearch/skin-lora-krea-2-raw`](https://huggingface.co/inlineresearch/skin-lora-krea-2-raw) - a photorealistic skin LoRA trained here on the Krea 2 RAW base from the 26 image and caption pairs published as [`inlineresearch/krea2-skin-lora`](https://huggingface.co/datasets/inlineresearch/krea2-skin-lora).
 

@@ -76,8 +76,8 @@ For a person, likeness depends on the photos as much as on the captions:
 
 Train near the size you will render. A LoRA trained at 1024 renders best near 1 MP; for 2 MP
 renders, train at 1408 with aspect buckets on (**Train at each image's own shape** in the Adjust
-panel). Each image then trains at its own shape, up to 2:1, within 1408x1408 pixels (about 2 MP),
-instead of being cropped to a square.
+panel, on by default for Ideogram 4.6). Each image then trains at its own shape, up to 2:1, within
+1408x1408 pixels (about 2 MP), instead of being cropped to a square.
 
 ## Auto-captioning
 

@@ -83,6 +83,7 @@ Both bases can sit in `models/diffusion_models/` at once; the **Base** setting p
 - **Two training modes.** Text to image learns a character, product or style from captioned images. Edit pairs learn an edit from before and after images, with the instruction as the caption; set the dataset to Control and attach each before image as its reference.
 - **It trains on any card from 6GB up.** When the base and its activations do not fit, the leading transformer blocks wait in pinned system RAM and are copied on as each one runs, the next one on a side stream while the current one computes. The trainer sizes the split from the card and resolution. Below 16GB, plan on 32GB of system RAM.
 - **No bf16 autocast.** The reference training script warns it corrupts the forward pass, so the base is held in bf16 and the LoRA trains in full precision.
+- **Defaults: 1,200 steps at learning rate 5e-5, aspect buckets on, used at strength 0.8.** 1,500 steps at 1e-4 overcooked Ideogram: wider jaws and broken clothing on new prompts. See the Ideogram A/B under Benchmark results.
 - **A LoRA you share is a derivative** under the Ideogram Non-Commercial Model Agreement. The trainer writes Ideogram's notice into the file's `modelspec.license` metadata.
 
 **FLUX.1** trains on **dev**, and needs no adapter either - but for a different reason to FLUX.2:
@@ -348,6 +349,8 @@ Each run fills the card it has, so 1024px on 8GB moves more blocks off and peaks
 
 A full Ideogram character run on the bf16 base (10 images, rank 32, learning rate 1e-4, 1024px, 1,500 steps) took 75 minutes on the L40S at 2.9s per step, with a 22.8GB peak in `nvidia-smi` and 2.3GB of system RAM. Identity held from step 500, and later checkpoints drifted toward the dataset's outfits, so review every snapshot rather than keeping the last.
 
+That run predates the current defaults. On a 63-photo character set (16 renders per arm, scored by face similarity to the photos and CLIP prompt match), 1,200 steps at 5e-5 with aspect buckets, used at 0.8, scored 0.455 likeness against 0.456 for the same prompts given five reference images, and 0.263 CLIP against 0.264. The old 1,500 steps at 1e-4 scored higher likeness at 0.8 (0.572) by copying the training photos, and lost to the new LoRA on prompt match in 11 of 16 renders. At 600 steps the new settings reached 0.271, so the shorter Fast preset (900) trades likeness for time.
+
 **FLUX.1's 4-bit peak depends on where the base is quantised.** bitsandbytes quantises on the move
 to CUDA, so streaming the base straight to the card materialises all 24GB of it first and the run
 peaks there whatever precision you asked for. Loading to host RAM and quantising on the way
@@ -422,6 +425,8 @@ Krea 2's base is 26GB at bf16, which is what makes it expensive to fine-tune. Th
 The setting appears for Krea 2, FLUX.1 and FLUX.2, but it only pays off on Krea 2 and FLUX.1. Z-Image has no 4-bit path and does not need one: it trains in about 15GB at 1024, so bf16 already fits the cards people have. FLUX.2 has the path and gains nothing from it, because klein 4B is smaller than its own text encoder and the peak sits in the caching pass either way, so Auto leaves it at bf16. FLUX.1 does need it: a 24GB base is the largest here after Krea 2's, and 4-bit takes the peak from 24.9GB to 10.4GB at 512. Auto sizes the base plus its activations against your card, so anything under 32GB gets 4-bit. See [Benchmark results](#benchmark-results).
 
 To keep the peak down, the VAE and text encoder are loaded first, used to cache latents and captions, then freed before the transformer loads, so the two never stack. Which half then owns the peak depends on the model: for Z-Image and Krea 2 it is the transformer, for FLUX.2 klein it is the caching pass. If you do hit an out-of-memory error, lower the training resolution before changing anything else.
+
+**The LoRA weights train in fp32 on every model, whatever the base precision.** Before 1.3.50, PEFT created them in the base's bf16, which keeps about three significant digits, so most of a late Adam step at 1e-4 rounded to nothing and the LoRA stopped settling on an identity. Holding them in fp32 raised face likeness at strength 1.0 from 0.615 to 0.665 on FLUX.2 klein 4B and from 0.618 to 0.653 on MOSS-Image, same data and steps. The saved file was already fp32, so its size and the tools that load it are unchanged. The `loraDtype` hyperparameter (`fp32`, or `bf16` for the old behaviour) is there for A/B runs.
 
 ## Full fine-tune
 

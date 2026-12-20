@@ -8,6 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .images import open_upright
+
 #: The reference recipe's logit-normal mean before the 0.5 * log(pixels / 512^2) resolution shift.
 BASE_LOGIT_MEAN = 1.0
 #: References and targets share one crop, so the reference grid (32 px) bounds the resolution.
@@ -72,7 +74,6 @@ def _encode_pixels(
     bucketed: bool = False,
 ) -> list[dict[str, Any]]:
     import torch
-    from PIL import Image
 
     from ..models.ideogram46 import encoders
     from ..models.ideogram46 import packing as pk
@@ -93,7 +94,7 @@ def _encode_pixels(
     items: list[dict[str, Any]] = []
     with torch.no_grad():
         for triple in triples:
-            opened = Image.open(triple.target)
+            opened = open_upright(triple.target)
             # The target picks the bucket and its before image shares it, so the pair aligns.
             bucket = buckets.bucket_for(opened.width, opened.height, size)
             for mirrored in (False, True) if flip else (False,):
@@ -106,7 +107,7 @@ def _encode_pixels(
                     "caption": triple.caption,
                 }
                 if edit and triple.reference is not None:
-                    before = shape(Image.open(triple.reference), bucket, mirrored)
+                    before = shape(open_upright(triple.reference), bucket, mirrored)
                     rz = pk.encode_pixels(vae, pk.to_pixels(before, device), torch.bfloat16)
                     ref, ref_grid = codec.reference_tokens(rz)
                     item["ref"] = ref.cpu()

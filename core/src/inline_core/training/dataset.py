@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import arch as archs
+from .images import open_upright
 
 _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
@@ -204,7 +205,6 @@ def precache(
     rather than by flipping the cached latent: a latent flip is only approximately the same tensor,
     and a subtly wrong latent degrades a LoRA without ever raising."""
     import torch
-    from PIL import Image
 
     pairs = _pairs(Path(dataset_dir))
     if not pairs:
@@ -215,7 +215,7 @@ def precache(
     for img_path, caption in pairs:
         for mirrored in (False, True) if flip else (False,):
             pixels = (
-                _to_tensor(Image.open(img_path), resolution, mirrored, bucketed)
+                _to_tensor(open_upright(img_path), resolution, mirrored, bucketed)
                 .to(device, dtype)
                 .unsqueeze(0)
             )

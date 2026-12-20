@@ -18,6 +18,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .images import open_upright
+
 logger = logging.getLogger("inline_core.training.h3")
 
 #: H3's (t, h, w) patch, and the transformer's ``audio_in_channels``. A still has no audio rows, but
@@ -97,7 +99,6 @@ def _encode_pixels(
     """Pass one: the video VAE, then dropped. Returns the latents and the pairs they came from."""
     import numpy
     import torch
-    from PIL import Image
 
     from ..models.minimaxh3.vendor.packing import MINIMAX_H3_PIXEL_MEAN, MINIMAX_H3_PIXEL_STD
 
@@ -119,7 +120,7 @@ def _encode_pixels(
             clip = ds.is_video(path)
             try:
                 frames = (
-                    _clip_frames(path, clip_frames, clip_window) if clip else [Image.open(path)]
+                    _clip_frames(path, clip_frames, clip_window) if clip else [open_upright(path)]
                 )
             except ShortClipError as exc:
                 skipped.append(path.name)

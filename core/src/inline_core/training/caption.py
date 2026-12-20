@@ -15,6 +15,7 @@ import sys
 from typing import Any
 
 from . import protocol
+from .images import open_upright
 
 #: The captioners the UI offers, first is the default; all native to transformers, no remote code.
 CAPTIONERS: list[dict[str, str]] = [
@@ -155,7 +156,7 @@ def _open(path: str) -> Any:
     from . import dataset as ds
 
     if not ds.is_video(Path(path)):
-        return Image.open(path).convert("RGB")
+        return open_upright(path).convert("RGB")
 
     from ..models.minimaxh3.vendor.packing_ref2va import decode_reference_video
 

@@ -86,6 +86,20 @@ def _load_checkpoint(accelerator: Any, transformer: Any, optimizer: Any, resume_
     return _resume_step(resume_from)
 
 
+def upcast_adapter(model: Any, lora_dtype: str) -> None:
+    """Hold the trainable adapter in fp32, or in the base's dtype when asked for ``bf16``."""
+    import torch
+
+    if lora_dtype not in ("fp32", "bf16"):
+        raise RuntimeError(f"LoRA dtype must be fp32 or bf16, not {lora_dtype}.")
+    if lora_dtype == "bf16":
+        return
+    # PEFT creates the adapter in the base's dtype, and bf16 rounds away most of a 1e-4 Adam step.
+    for param in model.parameters():
+        if param.requires_grad and param.dtype != torch.float32:
+            param.data = param.data.float()
+
+
 def set_learning_rate(optimizer: Any, lr: float) -> None:
     """The rate this run asked for, over the one a loaded optimizer state brought back with it."""
     for group in optimizer.param_groups:
@@ -397,6 +411,7 @@ def train(manifest: dict[str, Any]) -> str | None:
         transformer.enable_gradient_checkpointing()
     elif hasattr(transformer, "set_gradient_checkpointing"):
         transformer.set_gradient_checkpointing(True)
+    upcast_adapter(transformer, str(hp.get("loraDtype") or "fp32"))
     lora_params = [p for p in transformer.parameters() if p.requires_grad]
     optimizer = _optimizer(lora_params, float(hp["learningRate"]))
     # A block-swapped base keeps most of itself on the host; placing it whole would undo that.

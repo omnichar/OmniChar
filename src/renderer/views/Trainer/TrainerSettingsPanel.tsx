@@ -33,7 +33,7 @@ import { useTrainingStore } from '../../store/trainingStore'
 import { XIcon } from '../Moodboard/nodes/NodeBadge'
 import { ARCHS } from './trainingArchs'
 import { NumberField } from './NumberField'
-import { hyperparamsFor } from './trainingDefaults'
+import { hyperparamsFor, switchedLoraDefaults } from './trainingDefaults'
 import { FullFinetuneFields } from './FullFinetuneFields'
 import { ExtractLoraSettings } from './ExtractLoraSettings'
 import { TrainingLikenessFields } from './TrainingLikenessFields'
@@ -173,6 +173,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       ...(full && current.learningRate === fullLearningRate(current.arch ?? 'z-image')
         ? { learningRate: fullLearningRate(next) }
         : {}),
+      ...(full ? {} : switchedLoraDefaults(current, next)),
     }))
 
   // What the typed seconds actually resolve to on H3's frame grid, shown under the field.

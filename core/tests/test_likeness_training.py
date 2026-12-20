@@ -157,3 +157,16 @@ def test_the_stored_run_records_what_it_will_train_with() -> None:
     assert merged_hyperparams({"arch": "ideogram-4.6"})["lowNoiseShare"] == 0.16
     assert "lowNoiseShare" not in merged_hyperparams({"arch": "krea2"})
     assert "emaDecay" not in merged_hyperparams({"arch": "ideogram-4.6", "trainingType": "full"})
+
+
+def test_ideogram_lora_trains_slower_with_aspect_buckets_by_default() -> None:
+    from inline_core.studio import training_store
+
+    hp = training_store.merged_hyperparams({"arch": "ideogram-4.6"})
+    assert (hp["steps"], hp["learningRate"], hp["aspectBuckets"]) == (1200, 5e-5, True)
+    typed = training_store.merged_hyperparams(
+        {"arch": "ideogram-4.6", "steps": 900, "aspectBuckets": False}
+    )
+    assert (typed["steps"], typed["aspectBuckets"]) == (900, False)
+    other = training_store.merged_hyperparams({"arch": "flux2"})
+    assert (other["steps"], other["learningRate"], other["aspectBuckets"]) == (1500, 1e-4, False)

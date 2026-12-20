@@ -1,7 +1,8 @@
 /** Hyperparameter defaults per training node type, shared by the nodes and the Adjust sidebar. */
-import type { TrainingHyperparams } from '@shared/types'
+import type { TrainingArch, TrainingHyperparams } from '@shared/types'
 import { FULL_DEFAULTS } from '@shared/trainingVram'
 import { TRAIN_FULL_NODE, trainingTypeFor } from '@shared/trainingNodes'
+import { loraDefaultsFor } from '@shared/loraDefaults'
 
 export const LORA_DEFAULTS: TrainingHyperparams = {
   arch: 'z-image',
@@ -45,5 +46,27 @@ export function hyperparamsFor(
   itemType: string,
   stored: Partial<TrainingHyperparams> | undefined,
 ): TrainingHyperparams {
-  return { ...defaultsFor(itemType), ...(stored ?? {}), trainingType: trainingTypeFor(itemType) }
+  const base = defaultsFor(itemType)
+  // A stored arch without its own steps or rate starts from that arch's LoRA defaults.
+  const arch =
+    trainingTypeFor(itemType) === 'full'
+      ? {}
+      : loraDefaultsFor(stored?.arch ?? base.arch ?? 'z-image')
+  return { ...base, ...arch, ...(stored ?? {}), trainingType: trainingTypeFor(itemType) }
+}
+
+/** On a LoRA model switch, settings left at the old model's defaults move to the new one's; changed values stay. */
+export function switchedLoraDefaults(
+  current: TrainingHyperparams,
+  next: TrainingArch,
+): Partial<TrainingHyperparams> {
+  const was = loraDefaultsFor(current.arch ?? 'z-image')
+  const now = loraDefaultsFor(next)
+  return {
+    ...(current.steps === was.steps ? { steps: now.steps } : {}),
+    ...(current.learningRate === was.learningRate ? { learningRate: now.learningRate } : {}),
+    ...((current.aspectBuckets ?? false) === was.aspectBuckets
+      ? { aspectBuckets: now.aspectBuckets }
+      : {}),
+  }
 }

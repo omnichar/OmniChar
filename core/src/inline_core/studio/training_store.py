@@ -46,6 +46,11 @@ _DEFAULT_HYPERPARAMS: dict[str, Any] = {
     "lrCycles": 3,
 }
 
+#: Selena6 A/B, 2026-12-20: 1500 at 1e-4 broke at 1.0; 1200 at 5e-5 with buckets matched references.
+LORA_ARCH_DEFAULTS: dict[str, dict[str, Any]] = {
+    "ideogram-4.6": {"steps": 1200, "learningRate": 5e-5, "aspectBuckets": True},
+}
+
 #: Full fine-tune defaults: every weight moves, so the rate is ten times an adapter's lower.
 FULL_DEFAULTS: dict[str, Any] = {"learningRate": 1e-5, "steps": 2000, "resolution": 1024}
 # Ideogram at 1e-5 and 5e-6 cropped unrelated prompts to close-ups within 200 steps; 2e-6 kept them.
@@ -56,7 +61,8 @@ def merged_hyperparams(hyperparams: dict[str, Any]) -> dict[str, Any]:
     """The defaults under what the caller sent, with the full fine-tune ones for a full run."""
     full = str(hyperparams.get("trainingType") or "lora") == "full"
     if not full:
-        merged = {**_DEFAULT_HYPERPARAMS, **hyperparams}
+        arch = str(hyperparams.get("arch") or _DEFAULT_HYPERPARAMS["arch"])
+        merged = {**_DEFAULT_HYPERPARAMS, **LORA_ARCH_DEFAULTS.get(arch, {}), **hyperparams}
         return likeness_defaults.apply(str(merged["arch"]), merged)
     rate = FULL_LEARNING_RATES.get(str(hyperparams.get("arch")), FULL_DEFAULTS["learningRate"])
     return {**_DEFAULT_HYPERPARAMS, **FULL_DEFAULTS, "learningRate": rate, **hyperparams}

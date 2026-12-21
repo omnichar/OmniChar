@@ -56,7 +56,7 @@ From [ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ide
 | Training mode                   | Text to image, or Edit pairs                 | same                                       |
 
 - Plain-sentence captions work. Ideogram's own [JSON caption format](https://github.com/ideogram-oss/ideogram4.6/tree/main/docs/prompting) is also accepted.
-- Use the LoRA at strength 0.8. On a 63-photo character set, 1,200 steps at 5e-5 used at 0.8 matched the likeness of five reference images (0.455 against 0.456) with clean faces on all 16 renders; at 1.0 two of 16 lost the face. The older 1,500 steps at 1e-4 overcooked: a wider jaw and broken clothing on new scenes.
+- Use the LoRA at strength 0.8. The older 1,500 steps at 1e-4 overcooked in our tests.
 - Pick a checkpoint by looking, not by the last step. Our 10-image character LoRA held the face from step 500, and later steps copied the dataset's outfits into every prompt.
 - A rank-64 skin-texture LoRA made every checkpoint worse than the base, because Ideogram already renders skin well. Train what the base doesn't know.
 - A missing before image in an edit dataset stops the run before the first step.

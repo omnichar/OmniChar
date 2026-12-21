@@ -38,16 +38,17 @@ The two text encoders are in [comfyanonymous/flux_text_encoders](https://hugging
 
 ## Settings
 
-| Setting        | Value                                                               |
-| -------------- | ------------------------------------------------------------------- |
-| Base           | FLUX.1 dev (required)                                               |
-| Base precision | Auto (4-bit on a 12GB card)                                         |
-| Resolution     | 512, or 1024 on 12GB+ with 4-bit                                    |
-| Rank / Alpha   | 16 / 16                                                             |
-| Learning rate  | 1e-4                                                                |
-| Steps          | 1,000 to 1,500 (500 steps at 512px take about 6 minutes on an L40S) |
-| Batch size     | 1                                                                   |
-| Save every     | 250                                                                 |
+| Setting                         | Value                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Base                            | FLUX.1 dev (required)                                                                                                           |
+| Base precision                  | Auto (4-bit on a 12GB card)                                                                                                     |
+| Resolution                      | 512, or 1024 on 12GB+ with 4-bit                                                                                                |
+| Rank / Alpha                    | 16 / 16                                                                                                                         |
+| Learning rate                   | 1e-4                                                                                                                            |
+| Steps                           | 1,000 to 1,500 (500 steps at 512px take about 6 minutes on an L40S)                                                             |
+| Train at each image's own shape | On, the default: it tied square crops at 1,500 steps and got there sooner ([comparison](character-lora-training-comparison.md)) |
+| Batch size                      | 1                                                                                                                               |
+| Save every                      | 250                                                                                                                             |
 
 ## Licence
 

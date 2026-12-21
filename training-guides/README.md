@@ -13,6 +13,8 @@ One page per architecture: what card it needs, which files to download, the step
 | MiniMax H3 (video) | MiniMax                          | 16GB, slowly                 | [minimax-h3.md](minimax-h3.md)     |
 | LTX-2.5 (video)    | Lightricks                       | 48GB                         | [ltx-2-5.md](ltx-2-5.md)           |
 
+Which model learns a character best? [Character LoRA training comparison](character-lora-training-comparison.md): one 10-photo dataset trained on every model, with likeness scores and image grids.
+
 ## Full fine-tune guides
 
 A full fine-tune trains every weight of the base and writes a new model. Three models support it:

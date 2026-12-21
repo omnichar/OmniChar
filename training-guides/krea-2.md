@@ -32,16 +32,17 @@ Weights: [Comfy-Org/Krea-2](https://huggingface.co/Comfy-Org/Krea-2).
 
 ## Settings
 
-| Setting        | Value                               |
-| -------------- | ----------------------------------- |
-| Base           | Krea 2 RAW (recommended)            |
-| Base precision | 4-bit (NF4) under 32GB, else Auto   |
-| Resolution     | 512 (1024 needs about 32GB)         |
-| Rank / Alpha   | 16 / 16                             |
-| Learning rate  | 1e-4                                |
-| Steps          | 1,500 (about 40 minutes on an L40S) |
-| Batch size     | 1                                   |
-| Save every     | 250                                 |
+| Setting         | Value                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Base            | Krea 2 RAW (recommended)                                                                                                             |
+| Base precision  | 4-bit (NF4) under 32GB, else Auto                                                                                                    |
+| Resolution      | 512 (1024 needs about 32GB)                                                                                                          |
+| Rank / Alpha    | 16 / 16                                                                                                                              |
+| Learning rate   | 1e-4                                                                                                                                 |
+| Steps           | 1,500 (about 40 minutes on an L40S)                                                                                                  |
+| On Krea 2 Turbo | 1,000 steps with "Train at each image's own shape" on, the app's default there ([comparison](character-lora-training-comparison.md)) |
+| Batch size      | 1                                                                                                                                    |
+| Save every      | 250                                                                                                                                  |
 
 Only the frozen base is quantized; the LoRA trains at full precision. Our published [skin LoRA](https://huggingface.co/inlineresearch/skin-lora-krea-2-raw) trained this way.
 

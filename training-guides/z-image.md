@@ -50,7 +50,7 @@ From [Comfy-Org/z_image](https://huggingface.co/Comfy-Org/z_image). The missing-
 | Rank / Alpha                    | 16 / 16                                                                |
 | Learning rate                   | 1e-4                                                                   |
 | Steps                           | 1,000 on De-Turbo; fewer with the adapter                              |
-| Train at each image's own shape | On                                                                     |
+| Train at each image's own shape | Off: square crops scored higher at 1,000 steps (below)                 |
 | Batch size                      | 1                                                                      |
 | Save every                      | 250                                                                    |
 
@@ -60,15 +60,15 @@ There is no need to upscale a dataset that is already near 1024px. If the images
 
 ## What we measured
 
-A character LoRA on 10 photos, De-Turbo base, rank 16, lr 1e-4, 1024px, one L40S. Each cell is 16 renders on Turbo at 8 steps, scored by face similarity to the photos (likeness) and CLIP prompt match. Without a LoRA, likeness is 0.186.
+A character LoRA on 10 photos, De-Turbo base, rank 16, lr 1e-4, 1024px, one L40S. Each cell is 8 renders on the Z-Image base (`z_image_bf16`) at 30 steps, CFG 4, scored by face similarity to the photos (likeness) and CLIP prompt match. Without a LoRA, likeness is 0.426.
 
-| Steps | Likeness, square crops | Likeness, own shape | CLIP, own shape |
-| ----- | ---------------------- | ------------------- | --------------- |
-| 500   | 0.673                  | 0.725               | 0.273           |
-| 1,000 | 0.795                  | 0.825               | 0.264           |
-| 1,500 | 0.682                  | 0.790               | 0.260           |
+| Steps | Likeness, square crops | Likeness, own shape | CLIP, square crops |
+| ----- | ---------------------- | ------------------- | ------------------ |
+| 1,000 | 0.785                  | 0.639               | 0.288              |
+| 1,500 | 0.721                  | 0.715               | 0.286              |
 
-- **More steps is not better.** Likeness peaked at 1,000 and fell by 1,500. Keep a LoRA at every checkpoint and pick by looking.
-- **Train at each image's own shape.** It beat square crops at every step count.
-- **Use it at strength 1.0.** At 0.8 likeness was lower in five of the six cells (0.777 against 0.825 at 1,000 steps, own shape).
-- A run took 57 minutes, at 2.28s a step. One run per setting, so treat differences under about 0.03 as noise.
+- **More steps is not better.** Square crops peaked at 1,000 steps and fell by 1,500. Keep a LoRA at every checkpoint and pick by looking.
+- **Square crops won at 1,000 steps**, 0.785 against 0.639. By 1,500 the two runs were level.
+- A run took 57 minutes, at 2.28s a step. One run per setting and 8 renders per cell, so treat differences under about 0.04 as noise. The 500-step checkpoints were not rendered.
+
+The same run sits beside FLUX.1, FLUX.2 Klein 9B and Krea 2 in the [character LoRA training comparison](character-lora-training-comparison.md).

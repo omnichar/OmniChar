@@ -62,6 +62,10 @@ wants 64GB of system RAM to do that. Not every row has been run on a 16GB card, 
 [Benchmark results](TRAINING.md#benchmark-results) says which were measured and which are
 interpolated, alongside the full per-card matrix and timings.
 
+[![Character LoRA trained on five models: face likeness by training steps, and each model's best render](training-guides/images/character-lora-training-comparison/character-lora-comparison.webp)](training-guides/character-lora-training-comparison.md)
+
+One character, 10 photos, five models, every render scored for likeness: [see how each model learns a face](training-guides/character-lora-training-comparison.md).
+
 ## Install
 
 You need [Python 3.11+](https://python.org). The web UI ships as a Python package, so there is no

@@ -13,7 +13,25 @@ One page per architecture: what card it needs, which files to download, the step
 | MiniMax H3 (video) | MiniMax                          | 16GB, slowly                 | [minimax-h3.md](minimax-h3.md)     |
 | LTX-2.5 (video)    | Lightricks                       | 48GB                         | [ltx-2-5.md](ltx-2-5.md)           |
 
-Which model learns a character best? [Character LoRA training comparison](character-lora-training-comparison.md): one 10-photo dataset trained on every model, with likeness scores and image grids.
+## LoRA Training: Likeness vs steps sweep
+
+We trained one 10-photo character on five models and scored every render for face likeness (0 to 1). Full results, grids and settings: [character LoRA training comparison](character-lora-training-comparison.md).
+
+[![Face likeness by training steps for each model, and each model's best checkpoint next to the Lin training photos](images/character-lora-training-comparison/character-lora-comparison.webp)](character-lora-training-comparison.md)
+
+| Model           | No LoRA | Best likeness | At                    | Training time on an L40S |
+| --------------- | ------- | ------------- | --------------------- | ------------------------ |
+| Ideogram 4.6    | 0.07    | 0.86          | 1,000 steps (rank 32) | 75 min                   |
+| FLUX.1 dev      | 0.11    | 0.83          | 1,500 steps           | 71 min                   |
+| FLUX.2 Klein 9B | 0.12    | 0.81          | 1,500 steps           | 63 min                   |
+| Krea 2 Turbo    | 0.30    | 0.81          | 500 steps             | 241 min (1,500 steps)    |
+| Z-Image         | 0.43    | 0.79          | 1,000 steps           | 57 min                   |
+
+- Most models had the face by 500 steps. Z-Image peaked at 1,000 and dropped by 1,500, so keep the checkpoints.
+- Strength 1.0 scored higher than 0.8 on every model rendered at both.
+- These runs set the Cloud presets for Krea 2 Turbo, Z-Image and FLUX.1, and the app defaults in the next release.
+
+MOSS-Image and FLUX.2 Klein 4B are running on the same setup and will be added.
 
 ## Full fine-tune guides
 

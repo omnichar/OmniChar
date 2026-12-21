@@ -46,10 +46,19 @@ _DEFAULT_HYPERPARAMS: dict[str, Any] = {
     "lrCycles": 3,
 }
 
-#: Selena6 A/B, 2026-12-20: 1500 at 1e-4 broke at 1.0; 1200 at 5e-5 with buckets matched references.
+#: "arch:baseMode" wins over "arch". Ideogram: internal A/B 2026-12-20; rest: Lin sweep 2026-12-21.
 LORA_ARCH_DEFAULTS: dict[str, dict[str, Any]] = {
     "ideogram-4.6": {"steps": 1200, "learningRate": 5e-5, "aspectBuckets": True},
+    "krea2:turbo_adapter": {"steps": 1000, "aspectBuckets": True},
+    "z-image:deturbo": {"steps": 1000},
+    "flux1": {"aspectBuckets": True},
 }
+
+
+def lora_arch_defaults(arch: str, base_mode: str) -> dict[str, Any]:
+    """One architecture's LoRA defaults, a base-specific entry winning over the arch's."""
+    return LORA_ARCH_DEFAULTS.get(f"{arch}:{base_mode}") or LORA_ARCH_DEFAULTS.get(arch, {})
+
 
 #: Full fine-tune defaults: every weight moves, so the rate is ten times an adapter's lower.
 FULL_DEFAULTS: dict[str, Any] = {"learningRate": 1e-5, "steps": 2000, "resolution": 1024}
@@ -62,7 +71,8 @@ def merged_hyperparams(hyperparams: dict[str, Any]) -> dict[str, Any]:
     full = str(hyperparams.get("trainingType") or "lora") == "full"
     if not full:
         arch = str(hyperparams.get("arch") or _DEFAULT_HYPERPARAMS["arch"])
-        merged = {**_DEFAULT_HYPERPARAMS, **LORA_ARCH_DEFAULTS.get(arch, {}), **hyperparams}
+        base = str(hyperparams.get("baseMode") or _DEFAULT_HYPERPARAMS["baseMode"])
+        merged = {**_DEFAULT_HYPERPARAMS, **lora_arch_defaults(arch, base), **hyperparams}
         return likeness_defaults.apply(str(merged["arch"]), merged)
     rate = FULL_LEARNING_RATES.get(str(hyperparams.get("arch")), FULL_DEFAULTS["learningRate"])
     return {**_DEFAULT_HYPERPARAMS, **FULL_DEFAULTS, "learningRate": rate, **hyperparams}

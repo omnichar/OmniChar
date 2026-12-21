@@ -173,7 +173,15 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       ...(full && current.learningRate === fullLearningRate(current.arch ?? 'z-image')
         ? { learningRate: fullLearningRate(next) }
         : {}),
-      ...(full ? {} : switchedLoraDefaults(current, next)),
+      ...(full ? {} : switchedLoraDefaults(current, next, BASES[next][0].value)),
+    }))
+
+  // Krea 2 Turbo and Z-Image De-Turbo have their own LoRA defaults, so a base switch moves them too.
+  const setBase = (next: TrainingBaseMode): void =>
+    setHp((current) => ({
+      ...current,
+      baseMode: next,
+      ...(full ? {} : switchedLoraDefaults(current, current.arch ?? 'z-image', next)),
     }))
 
   // What the typed seconds actually resolve to on H3's frame grid, shown under the field.
@@ -267,7 +275,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
         Base
         <select
           value={hp.baseMode}
-          onChange={(e) => set('baseMode', e.target.value as TrainingBaseMode)}
+          onChange={(e) => setBase(e.target.value as TrainingBaseMode)}
           className="rounded-md border border-border bg-black/30 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
         >
           {bases.map((b) => (

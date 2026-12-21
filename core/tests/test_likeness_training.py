@@ -170,3 +170,14 @@ def test_ideogram_lora_trains_slower_with_aspect_buckets_by_default() -> None:
     assert (typed["steps"], typed["aspectBuckets"]) == (900, False)
     other = training_store.merged_hyperparams({"arch": "flux2"})
     assert (other["steps"], other["learningRate"], other["aspectBuckets"]) == (1500, 1e-4, False)
+
+
+def test_lora_defaults_follow_the_base_mode():
+    # Mirrors src/shared/loraDefaults.ts; the Studio's Adjust panel shows these numbers.
+    turbo = merged_hyperparams({"arch": "krea2", "baseMode": "turbo_adapter"})
+    assert (turbo["steps"], turbo["aspectBuckets"]) == (1000, True)
+    assert merged_hyperparams({"arch": "krea2", "baseMode": "raw"})["steps"] == 1500
+    assert merged_hyperparams({"arch": "z-image", "baseMode": "deturbo"})["steps"] == 1000
+    assert merged_hyperparams({"arch": "z-image", "baseMode": "turbo_adapter"})["steps"] == 1500
+    assert merged_hyperparams({"arch": "flux1", "baseMode": "raw"})["aspectBuckets"] is True
+    assert merged_hyperparams({"arch": "flux1", "aspectBuckets": False})["aspectBuckets"] is False

@@ -42,7 +42,7 @@ Each likeness cell is **square / own shape** (Ideogram: square only). Bold is th
 - **Ideogram 4.6 scored highest**, 0.852 by step 500 and 0.864 at 1,000, but this run is rank 32, twice the others, so it is not a like-for-like ranking. Its prompt match slipped the most, from 0.275 to 0.255 by step 1,500. A rank 16 run with the current defaults is running now.
 - **Krea 2 Turbo is the slow one.** Trained at each image's own shape it scored 0.806 by step 500 and stayed there, but it took 3.3 to 4.2 times as long to train as the others on this card.
 
-## Wha
+## What we changed
 
 These runs set the presets on OmniChar Cloud and the LoRA defaults in the next OmniChar release:
 

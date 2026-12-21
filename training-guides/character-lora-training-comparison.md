@@ -13,6 +13,7 @@ We trained the same character LoRA on five models with the same 10 photos, rende
 | Two runs per model | **square**: every image cropped to 1024x1024. **own shape**: "Train at each image's own shape" on                                |
 | Renders            | 8 prompts x 2 seeds per cell (FLUX.1, Z-Image and Ideogram: 4 x 2), 832x1216, each model at its own node settings                |
 | Scores             | **Likeness**: face similarity to the 10 photos (FaceNet, 0 to 1). **CLIP**: how well the image matches the prompt (ViT-L-14)     |
+| Renders and scores | [all 616 renders with per-image scores](https://huggingface.co/datasets/inlineresearch/lin-character-lora-study) on Hugging Face |
 | Hardware           | one NVIDIA L40S (48GB)                                                                                                           |
 | Z-Image renders    | on the Z-Image base checkpoint at 30 steps, CFG 4; its 500-step checkpoints were not rendered                                    |
 | Ideogram 4.6       | one earlier run (11 December) at **rank 32**, alpha 32, square crops, bf16 adapter; rendered at 832x1248, 12 steps, on 4 prompts |

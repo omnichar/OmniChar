@@ -141,6 +141,36 @@ Each image is one model's likeness chart over a grid: a Lin photo, then the same
 
 Ideogram frames the cafe prompt closer than the other models on both seeds, so its cafe row shows fewer reading-at-table shots.
 
+## Second character: Kara
+
+To check these results on a different face, i trained a second character, Kara, on MOSS-Image & Krea 2 Turbo. Same settings as above (rank 16, lr 1e-4, 1024px, square crops, fp32 LoRA weights), but 41 photos, 2,000 steps & a checkpoint every 250. Kara is AI-generated, not a real person. Photos, renders & scores: [inlineresearch/kara-character-lora-study](https://huggingface.co/datasets/inlineresearch/kara-character-lora-study).
+
+![MOSS-Image vs Krea 2 Turbo on Kara: face likeness by training steps, then a Kara training photo, no LoRA and 500, 1,000 and 1,500 steps on the evening gown prompt](images/character-lora-training-comparison/kara-moss-vs-krea2.webp)
+
+| Steps   | MOSS-Image | Krea 2 Turbo |
+| ------- | ---------- | ------------ |
+| No LoRA | 0.226      | 0.271        |
+| 250     | 0.611      | 0.602        |
+| 500     | 0.641      | 0.661        |
+| 750     | 0.638      | 0.741        |
+| 1,000   | **0.741**  | **0.765**    |
+| 1,250   | 0.683      | 0.759        |
+| 1,500   | 0.680      | 0.736        |
+| 1,750   | 0.579      | not trained  |
+| 2,000   | 0.714      | not trained  |
+
+- **Both peaked at 1,000 steps.** On Lin both had the face by 500. Kara took longer, so don't stop at 500 just because Lin did.
+- **Both scored lower than on Lin** at their best: MOSS-Image 0.741 vs 0.836, Krea 2 Turbo 0.765 vs 0.806.
+- **MOSS-Image moved around after its peak:** 0.683, 0.680, 0.579, then 0.714 at 2,000. Keep every checkpoint & compare them.
+- **Cost:** MOSS-Image took 82 min for 2,000 steps at 11.2GB peak. Krea 2 Turbo took 243 min for 1,500 steps at 29.2GB.
+- **Krea 2 Turbo was stopped at 1,500 of 2,000 steps** for time & rendered on seed 1 only, 8 renders per checkpoint against 16 for MOSS-Image, so its numbers are noisier.
+
+Grids are on the studio, black & white and evening gown prompts, seed 1. The warm-light prompts are in the scores but not shown.
+
+![MOSS-Image on Kara: likeness chart, then Kara training photos, no LoRA and 500, 1,000, 1,500 and 2,000 steps](images/character-lora-training-comparison/kara-moss.webp)
+
+![Krea 2 Turbo on Kara: likeness chart, then Kara training photos, no LoRA and 500, 1,000 and 1,500 steps](images/character-lora-training-comparison/kara-krea2t.webp)
+
 ## Caveats
 
 - One training run per setting. Two identical runs can differ by about 0.03 to 0.04 likeness, so treat smaller gaps as noise.
@@ -151,6 +181,7 @@ Ideogram frames the cafe prompt closer than the other models on both seeds, so i
 
 ## Changelog
 
+- **22 Dec 2026:** added a second character, Kara, on MOSS-Image & Krea 2 Turbo.
 - **22 Dec 2026:** added MOSS-Image & FLUX.2 Klein 4B, each with an fp32 vs bf16 LoRA-weights comparison.
 - **21 Dec 2026:** first version, 5 models.
 

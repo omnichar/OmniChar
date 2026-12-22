@@ -10,6 +10,8 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 [**Try it in your browser**](https://cloud.omnichar.org) ·
 [**Install locally**](#install) ·
 [**ComfyUI node**](https://github.com/omnichar/ComfyUI-Omnichar) ·
+[**SwarmUI**](https://github.com/omnichar/SwarmUI-Omnichar) ·
+[**Training guides**](training-guides/README.md) ·
 [**Getting started**](https://www.omnichar.org/getting-started) ·
 [**Workflows**](https://www.omnichar.org/workflows)
 
@@ -21,7 +23,7 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 [![Discord][discord-shield]][discord-url]
 [![Reddit][reddit-shield]][reddit-url]
 
-<img width="1590" alt="Omnichar Studio screenshot" src="https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/hero.png" />
+<img width="1590" alt="Building a .char from two photos and generating the same woman with FLUX.2 on the node canvas" src="https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/hero.webp" />
 
 </div>
 
@@ -38,21 +40,32 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 [reddit-shield]: https://img.shields.io/badge/Reddit-r%2Fomnichar-FF4500?logo=reddit&logoColor=white&style=flat
 [reddit-url]: https://www.reddit.com/r/omnichar/
 
+## Features
+
+- **[LoRA training](#train-a-lora)** on 8 models, image & video. Ideogram 4.6 trains on a 6GB card.
+- **[Full fine-tune](#fine-tune-a-base-model)** for Krea 2, Ideogram 4.6 & MOSS-Image.
+- **[Characters](#characters):** one `.char` file holds the face, body, clothes & voice, & every take gets a continuity score.
+- **[Auto-captioning](CAPTIONING.md#auto-captioning)** with Florence-2 or BLIP, as a sentence or as tags.
+- **[Checkpoint review](TRAINING.md#checkpoint-review)** renders every snapshot side by side & scores the face, so you pick the step before it overcooks.
+- **[Video with sound](#generate)** from MiniMax H3 & LTX-2.5, both trainable on clips.
+- **[ComfyUI & SwarmUI](#comfyui-and-swarmui)** read the same `.char`.
+- **[Omnichar Cloud](#omnichar-cloud)** trains without a GPU, & an MCP server lets Claude drive your characters.
+
 ## Supported models
 
 <!-- The VRAM column mirrors TRAINING.md#benchmark-results and the fine-tune column full_vram.py; change those first. -->
 
-| Model                                                                    | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               |
-| ------------------------------------------------------------------------ | ----- | -------- | ----------------------- | ------------------------------------------------------------ |
-| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                | yes   | yes      | yes, ~8.6GB             | no                                                           |
-| [FLUX.1](https://bfl.ai/blog/flux-1) dev (4-bit)                         | yes   | yes      | yes, ~10.4GB            | no                                                           |
-| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                              | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       |
-| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)      | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   |
-| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                  | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) |
-| Z-Image Turbo                                                            | yes   | yes      | yes, ~13.4GB            | no                                                           |
-| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound) | yes   | yes      | yes but slowly, ~12.7GB | no                                                           |
-| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)      | yes   | yes      | no, wants 48GB          | no                                                           |
-| Hosted models (API Nodes)                                                | no    | yes      | no GPU needed           | no                                                           |
+| Model                                                                     | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               | Guide                                    |
+| ------------------------------------------------------------------------- | ----- | -------- | ----------------------- | ------------------------------------------------------------ | ---------------------------------------- |
+| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                 | yes   | yes      | yes, ~8.6GB             | no                                                           | [guide](training-guides/flux-2.md)       |
+| [FLUX.1](https://huggingface.co/black-forest-labs/FLUX.1-dev) dev (4-bit) | yes   | yes      | yes, ~10.4GB            | no                                                           | [guide](training-guides/flux-1.md)       |
+| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                               | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       | [guide](training-guides/krea-2.md)       |
+| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)       | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   | [guide](training-guides/moss-image.md)   |
+| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                   | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) | [guide](training-guides/ideogram-4-6.md) |
+| Z-Image Turbo                                                             | yes   | yes      | yes, ~13.4GB            | no                                                           | [guide](training-guides/z-image.md)      |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound)  | yes   | yes      | yes but slowly, ~12.7GB | no                                                           | [guide](training-guides/minimax-h3.md)   |
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)       | yes   | yes      | no, wants 48GB          | no                                                           | [guide](training-guides/ltx-2-5.md)      |
+| Hosted models (API Nodes)                                                 | no    | yes      | no GPU needed           | no                                                           | n/a                                      |
 
 Those are training peaks at 512px, except Ideogram 4.6 at 704px, which keeps the blocks a card
 cannot hold in system RAM and so trains in 4.0GB on a 6GB card. Training is cheaper than
@@ -103,8 +116,8 @@ Both versions are printed at launch, and Omnichar checks PyPI once a day in the 
 says so when either half is behind:
 
 ```
-Versions: omnichar-core 1.3.16, omnichar-frontend 1.3.15
-UPDATE AVAILABLE: omnichar-frontend 1.3.15 -> 1.3.16
+Versions: omnichar-core 1.3.50, omnichar-frontend 1.3.49
+UPDATE AVAILABLE: omnichar-frontend 1.3.49 -> 1.3.50
   Update with: ./webui.sh --install  (or: pip install -U omnichar-frontend)
 ```
 
@@ -211,7 +224,9 @@ Vite HMR on `:5173`.
 
 </details>
 
-## ComfyUI custom node
+<a id="comfyui-custom-node"></a>
+
+## ComfyUI and SwarmUI
 
 A `.char` is not tied to this app. The
 [ComfyUI custom node](https://github.com/omnichar/ComfyUI-Omnichar) reads the same file, so a
@@ -222,13 +237,18 @@ Workflows: [build a `.char`](https://github.com/omnichar/ComfyUI-Omnichar/blob/m
 [FLUX.2 Klein 9B](https://github.com/omnichar/ComfyUI-Omnichar/blob/main/workflows/flux_klein_9b_image_char.json),
 [MiniMax H3](https://github.com/omnichar/ComfyUI-Omnichar/blob/main/workflows/minimax_h3_char_video.json).
 
+In [SwarmUI](https://github.com/omnichar/SwarmUI-Omnichar) you pick a `.char` on the Generate tab &
+Swarm sends the references as prompt images, puts the description in the prompt & applies the LoRA.
+it runs free on your own GPU, with no custom ComfyUI nodes & no account. to train in Swarm, there's
+[SwarmUI-Omnichar-Trainer](https://github.com/omnichar/SwarmUI-Omnichar-Trainer).
+
 ## Characters
 
 Getting the same person across shots normally means training a LoRA for each one, or re-wiring the
 same reference photos into every node by hand. Build a character once instead, then pick it from a
 dropdown.
 
-[![Body, face, shirt and jeans wired in as separate references on the canvas, and the same person generated walking a street in that outfit](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/char-mm-poster.png)](https://www.omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
+[![Body, face, shirt and jeans wired in as separate references on the canvas, and the same person generated walking a street in that outfit](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/char-mm-poster.webp)](https://www.omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
 
 [**Workflow: Minimax H3. Consistent face, body & cloths via reference identity →**](https://www.omnichar.org/workflows/minimax-h3-guided-consistent-characters-via-reference-identity-face-body-cloths)
 
@@ -265,7 +285,7 @@ No GPU? [Train in Omnichar Cloud](https://www.omnichar.org/lora-training/cloud):
 browser, up to four base models at once, with auto-captioning and every checkpoint kept if you ask,
 priced before you start.
 
-![Omnichar showing the LoRA training node graph with a dataset, live logs, and a loss curve](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/lora-trainer.png)
+![The Trainer canvas: the Lin dataset's 10 photos in the Datasets panel, wired Load Dataset to Caption to Train LoRA to Graph, with the training settings open and Keep a LoRA at every checkpoint ticked](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/lora-trainer-2026-12.webp)
 
 ```
 [ Load Dataset ] --> [ Caption ] --> [ Train LoRA ] --> [ Graph ]
@@ -285,6 +305,33 @@ distilled build afterwards. **MOSS-Image** trains through its int8 ConvRot file 
 5.4GB base needs about 6.5GB at 512px. **Ideogram 4.6** trains text-to-image LoRAs and editing
 LoRAs from before and after pairs, on any card from 6GB up. **Krea 2**, **Z-Image**, **MOSS-Image**
 and **Ideogram 4.6** are covered in TRAINING.md.
+
+### Dataset & captions
+
+drop your images on the **Datasets** tab & give them a trigger word. the Caption node writes captions
+locally with Florence-2 or BLIP, as a sentence or as comma tags, for free. read them before you
+train & cut anything that describes the face, so the LoRA learns it instead.
+[CAPTIONING.md](CAPTIONING.md) covers what a caption should say.
+
+### Settings
+
+- **Aspect buckets:** each still trains at its own shape instead of a square crop, up to 2:1, never more pixels than the square. off by default, on for Ideogram 4.6. [options](TRAINING.md#dataset-and-adapter-options)
+- **LR schedule:** constant, cosine, or cosine with warm restarts.
+- **fp32 LoRA weights** on every model since 1.3.50, so late small steps still land. [why](TRAINING.md#base-precision)
+
+### Checkpoints
+
+tick **Keep a LoRA at every checkpoint** & you get a usable LoRA at every save point. when the run
+ends, **Review checkpoints** renders each one on the same prompts & seed, scores the face & marks the
+best column. stop a run whenever you want, Resume picks up from the same step.
+[Checkpoint review](TRAINING.md#checkpoint-review) · [stop and resume](TRAINING.md#stop-and-resume)
+
+### Which model to train
+
+i trained one character on five models & scored every render. most had the face by 500 steps, &
+Z-Image got worse after 1,000, so keep the checkpoints. the
+[training guides](training-guides/README.md) have a page per model, & the
+[likeness study](training-guides/character-lora-training-comparison.md) has every number.
 
 Already installed with `--extra all`? The trainer is ready. Otherwise
 `./webui.sh --install --extra training`.
@@ -312,7 +359,7 @@ transformer weights and writes a new model, the same size as the one it started 
 when a high-rank LoRA still cannot hold a look, or when you want a house model that every prompt
 starts from with no adapter to load.
 
-![The Fine-tune a base model graph: Load Dataset with 10 captioned images, Caption, Fine-tune Model set to MOSS-Image, Graph and Extract LoRA, with the training settings open](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/finetune-graph.png)
+![The Fine-tune a base model graph: Load Dataset with 10 captioned images, Caption, Fine-tune Model set to MOSS-Image, Graph and Extract LoRA, with the training settings open](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/finetune-graph.webp)
 
 Add **Fine-tune a base model (graph)** from the Training section of the Add node menu. The finished
 model lands in `models/diffusion_models/`, where the model's Generate node lists it, and **Extract
@@ -330,13 +377,24 @@ measured numbers, renders and licence:
 Start with the [fine-tuning overview](training-guides/finetuning/README.md). [TRAINING.md](TRAINING.md#full-fine-tune)
 covers the memory recipe, checkpoints and every setting.
 
+## Omnichar Cloud
+
+no GPU? [Omnichar Cloud](https://cloud.omnichar.org) runs the same stuff in your browser:
+
+- **Train without a GPU:** up to 4 base models at once, auto-captioning, priced before you start.
+- **LoRA tests:** try a finished LoRA on your own prompts before you download it.
+- **Character sheets** from your `.char`.
+- **MCP server:** drive your characters from Claude & other agents. [setup](https://www.omnichar.org/mcp)
+
+the local app needs none of it, no account & no login.
+
 ## Generate
 
 Drop a model node, wire a prompt, hit Run. One node, no loader or sampler wiring. Either put a
 `.safetensors` in `core/models/diffusion_models/`, or use the node's model popup to download the
 diffusion model, VAE and text encoder with visible progress. Nothing is fetched behind your back.
 
-![Z-Image Turbo generating locally on the Inline Core engine](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/zit.png)
+![A Z-Image Turbo node fed by an image, a prompt and its VAE, text encoder and model loaders, with its render and the settings sidebar open](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/zit.webp)
 
 - **Z-Image Turbo** is the low-VRAM starting point, distilled to run CFG-free.
 - **[Krea 2](https://www.krea.ai/)** is a 12.9B MMDiT, published as an undistilled RAW base
@@ -470,7 +528,7 @@ into one archive: inputs, outputs and the graph that turned one into the other, 
 can re-run the pipeline exactly. Video Director, Trim Video and Trim Audio nodes cut the result into
 a sequence.
 
-![Omnichar dashboard with recent projects](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/screenshot-dashboard.png)
+![One prompt wired into GPT Image 2, Krea and Nano Banana 2 nodes, each showing its price, with every take listed in the Outputs panel](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/screenshot-dashboard.webp)
 
 It runs as a single process on one port: the Inline Core engine (Python) serves the web UI and does
 the generation. No desktop install, no separate backend. For the engineering story see
@@ -480,21 +538,13 @@ Every route the app exposes is documented at **`/api`** while it is running - op
 <http://127.0.0.1:8848/api>. The reference is served by the app itself and needs no network. Like
 the rest of the surface it is unauthenticated, so `--listen` publishes it too.
 
-[**Follow the Animated Short Film tutorial →**](https://www.omnichar.org/projects/circuit-race)
-
-## Extensions
-
-Install community-built nodes from a GitHub repo, from the Extensions dialog or a repo URL. Every
-install is security-reviewed, dependencies are isolated from the shared torch runtime, and nodes
-appear on the canvas immediately with no restart.
-
-Browse the [registry](https://github.com/omnichar/Inline-Registry), or copy the
-[extension guide](https://github.com/omnichar/Inline-Studio-Extension-Guide) to build your own.
+[**Workflow: Ideogram 4.6 character LoRA training →**](https://www.omnichar.org/workflows/ideogram-4-6-character-lora-training)
 
 ## FAQ
 
 **Is Omnichar free?** Yes, free and open source under GPL-3.0. Local generation and training
-cost nothing to run. Hosted models are billed by the provider.
+cost nothing to run. Hosted models are billed by the provider. Omnichar Cloud runs on credits, &
+you see the price before anything starts.
 
 **What is a `.char` file?** One portable file holding a character: your reference photos, an
 identity fingerprint, a locked description, any adapter trained from the same photos, and a voice
@@ -511,16 +561,21 @@ as build and wardrobe only. See [Characters](#characters).
 [Omnichar Cloud](https://cloud.omnichar.org), which runs in the browser. Local generation and LoRA
 training need one; see the table at the top.
 
-**Can I train a LoRA locally?** Yes, for all seven trainable architectures, on your own GPU: stills for the image
+**Can I train a LoRA locally?** Yes, for all eight trainable architectures, on your own GPU: stills for the image
 models, and short clips too for MiniMax H3 and LTX-2.5. The training nodes sit on the same canvas as everything else. See [TRAINING.md](TRAINING.md).
 
 **Can I train a LoRA without a GPU?** Yes, in [Omnichar Cloud](https://www.omnichar.org/lora-training/cloud),
 billed in credits with the price shown before you start. The LoRA it makes is a standard
 `.safetensors` file that loads here like any other.
 
-**What models can I run?** Locally: Z-Image Turbo, FLUX.1, FLUX.2, Krea 2, MiniMax H3 and
-LTX-2.5. Hosted: the fal catalogue, with more providers to follow. Adding a new local model is a
+**What models can I run?** Locally: Z-Image Turbo, FLUX.1, FLUX.2, Krea 2, MOSS-Image, Ideogram
+4.6, MiniMax H3 and LTX-2.5. Hosted: the fal catalogue, with more providers to follow. Adding a new local model is a
 Core change, not a UI release.
+
+**Does a LoRA trained here work in ComfyUI?** yes. since 1.3.44 every LoRA saves with the key
+prefix ComfyUI's loader expects (`transformer.` for Z-Image, Krea 2, FLUX.1 & FLUX.2,
+`diffusion_model.` for MOSS-Image, Ideogram 4.6, H3 & LTX-2.5), & a test pins it for all 8. it loads
+as long as your ComfyUI runs that base model.
 
 **The UI is a blank page on Windows.** You are on a build older than v1.3.0. A clean Windows install
 maps `.js` to `text/plain` in the registry, Python honours that, and browsers will not run a module
@@ -532,17 +587,13 @@ Issues, ideas and pull requests are all welcome. Start with [CONTRIBUTING.md](CO
 setup and the checks to run; [CLAUDE.md](CLAUDE.md) is the deeper engineering guide. By taking part
 you agree to our [Code of Conduct](CODE_OF_CONDUCT.md).
 
-Want to help by using it for real? We run a **paid trial feedback program**: use Omnichar on
-your own work, tell us what helps and what gets in the way, and get paid for your time. Come say hi
-on [Discord](https://discord.gg/cSUS88VdY9), or try the [creator task](task.md).
-
 ## Credits
 
 - [**xDiT**](https://github.com/xdit-project/xDiT) for the PipeFusion and Ulysses parallelism behind the multi-GPU denoise.
 - [**ai-toolkit**](https://github.com/ostris/ai-toolkit) by ostris, for the approach to training on a step-distilled model, and the [Z-Image](https://huggingface.co/ostris/zimage_turbo_training_adapter) and [Krea 2](https://huggingface.co/ostris/krea2_turbo_training_adapter) training adapters.
 - [**diffusers**](https://github.com/huggingface/diffusers) for the Krea 2 and MiniMax H3 reference implementations.
 - [**Krea AI**](https://www.krea.ai/) for Krea 2, under the [Krea AI Community License](https://www.krea.ai/krea-2-licensing).
-- [**Black Forest Labs**](https://bfl.ai/blog/flux-2) for FLUX.2: klein 4B, its Base build and the VAE are Apache 2.0; dev and the 9B builds are non-commercial. And for [FLUX.1](https://bfl.ai/blog/flux-1) dev, which is non-commercial - a LoRA trained on it inherits that.
+- [**Black Forest Labs**](https://bfl.ai/blog/flux-2) for FLUX.2: klein 4B, its Base build and the VAE are Apache 2.0; dev and the 9B builds are non-commercial. And for [FLUX.1](https://huggingface.co/black-forest-labs/FLUX.1-dev) dev, which is non-commercial - a LoRA trained on it inherits that.
 - [**MiniMax**](https://huggingface.co/MiniMaxAI/MiniMax-H3) for MiniMax H3, under the MiniMax H3 Community License.
 - [**Lightricks**](https://huggingface.co/Lightricks/LTX-2.5) for LTX-2.5, under the LTX-2 Community License, and for the [paired dataset pipeline](https://github.com/Lightricks/LTX-2/blob/main/packages/ltx-trainer/docs/dataset-preparation.md) the control LoRA trainer follows.
 

@@ -43,6 +43,14 @@ Where a model had two Lin runs (square crops vs own aspect ratio, or fp32 vs bf1
 
 ![Face likeness by training steps for each model on Lin, then each model's best checkpoint next to two Lin training photos](images/character-lora-training-comparison/character-lora-comparison.webp)
 
+## How likeness is scored
+
+- Each render's face is found & cropped with MTCNN, then turned into a face embedding by FaceNet (InceptionResnetV1, trained on VGGFace2).
+- The reference is the average embedding of all the training photos. A render's likeness is the cosine similarity between its face & that average, so higher means closer. With no LoRA, the base models score 0.2 to 0.3 on Kara.
+- A checkpoint's score is the mean over all its renders: 4 to 8 prompts, seeds 1 & 2, LoRA strength 1.0. Renders where no face is found are left out & counted separately.
+- Every model trained on the same settings above. None were tuned per model.
+- The scoring script is `score.py` in both datasets below.
+
 ## Notes
 
 - One run per setting. Two identical runs differ by about 0.03 to 0.04, so treat smaller gaps as noise.

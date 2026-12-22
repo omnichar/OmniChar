@@ -379,6 +379,8 @@ covers the memory recipe, checkpoints and every setting.
 
 ## Omnichar Cloud
 
+![A finished Ideogram 4.6 LoRA run in Omnichar Cloud: 100 steps in 12 minutes on an A100, final loss 0.756, 65 credits, with the raw and smoothed loss curve by step and the GPU resources](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/cloud-training.webp)
+
 no GPU? [Omnichar Cloud](https://cloud.omnichar.org) runs the same stuff in your browser:
 
 - **Train without a GPU:** up to 4 base models at once, auto-captioning, priced before you start.

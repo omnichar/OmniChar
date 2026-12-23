@@ -33,6 +33,7 @@ import { useTrainingStore } from '../../store/trainingStore'
 import { XIcon } from '../Moodboard/nodes/NodeBadge'
 import { ARCHS } from './trainingArchs'
 import { NumberField } from './NumberField'
+import { loraDefaultsFor } from '@shared/loraDefaults'
 import { hyperparamsFor, switchedLoraDefaults } from './trainingDefaults'
 import { FullFinetuneFields } from './FullFinetuneFields'
 import { ExtractLoraSettings } from './ExtractLoraSettings'
@@ -186,7 +187,9 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
 
   // What the typed seconds actually resolve to on H3's frame grid, shown under the field.
   const clipGrid = clipGridFor(arch)
-  const resolved = clipGrid ? resolveClipLengthFor(clipGrid, hp.clipSeconds ?? 1) : null
+  const resolved = clipGrid
+    ? resolveClipLengthFor(clipGrid, hp.clipSeconds ?? loraDefaultsFor(arch).clipSeconds)
+    : null
 
   const toggleGpu = (index: number): void =>
     set(
@@ -369,7 +372,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
             Max clip length (seconds)
             <NumberField
               label=""
-              value={hp.clipSeconds ?? 1}
+              value={hp.clipSeconds ?? loraDefaultsFor(arch).clipSeconds}
               step={0.5}
               onChange={(v) => set('clipSeconds', v)}
             />
@@ -386,8 +389,8 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
             <span className="text-[10px] text-zinc-600">
               Stills ignore this, and the floor is{' '}
               {((clipGrid.grid + clipGrid.offset) / clipGrid.fps).toFixed(2)}s. Length costs time
-              rather than memory: a clip peaks about the same as a still, but a second of video is
-              roughly four times the step time.
+              rather than memory: a clip peaks about the same as a still, but step time grows faster
+              than the length, so 3s is roughly 4x a 1s step and 10s roughly 30x.
             </span>
           </label>
 

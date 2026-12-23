@@ -69,5 +69,9 @@ export function switchedLoraDefaults(
     ...((current.aspectBuckets ?? false) === was.aspectBuckets
       ? { aspectBuckets: now.aspectBuckets }
       : {}),
+    ...(current.resolution === was.resolution ? { resolution: now.resolution } : {}),
+    ...((current.clipSeconds ?? was.clipSeconds) === was.clipSeconds
+      ? { clipSeconds: now.clipSeconds }
+      : {}),
   }
 }

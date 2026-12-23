@@ -7,11 +7,13 @@ describe('LoRA defaults per architecture', () => {
       steps: 1200,
       learningRate: 5e-5,
       aspectBuckets: true,
+      resolution: 1024,
+      clipSeconds: 1,
     })
   })
 
   it('gives Krea 2 Turbo its own defaults and leaves Krea 2 RAW on the shared ones', () => {
-    expect(loraDefaultsFor('krea2', 'turbo_adapter')).toEqual({
+    expect(loraDefaultsFor('krea2', 'turbo_adapter')).toMatchObject({
       steps: 1000,
       learningRate: 1e-4,
       aspectBuckets: true,
@@ -22,7 +24,7 @@ describe('LoRA defaults per architecture', () => {
   it('stops Z-Image De-Turbo at 1000 steps and turns buckets on for FLUX.1', () => {
     expect(loraDefaultsFor('z-image', 'deturbo').steps).toBe(1000)
     expect(loraDefaultsFor('z-image', 'turbo_adapter').steps).toBe(1500)
-    expect(loraDefaultsFor('flux1', 'raw')).toEqual({
+    expect(loraDefaultsFor('flux1', 'raw')).toMatchObject({
       steps: 1500,
       learningRate: 1e-4,
       aspectBuckets: true,
@@ -34,6 +36,14 @@ describe('LoRA defaults per architecture', () => {
       steps: 1500,
       learningRate: 1e-4,
       aspectBuckets: false,
+      resolution: 1024,
+      clipSeconds: 1,
     })
+  })
+
+  it('starts motion LoRAs at 512px and a 3s clip', () => {
+    for (const arch of ['minimax-h3', 'ltx-2-5'] as const) {
+      expect(loraDefaultsFor(arch)).toMatchObject({ resolution: 512, clipSeconds: 3, steps: 1500 })
+    }
   })
 })

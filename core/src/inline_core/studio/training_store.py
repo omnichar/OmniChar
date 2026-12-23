@@ -52,6 +52,9 @@ LORA_ARCH_DEFAULTS: dict[str, dict[str, Any]] = {
     "krea2:turbo_adapter": {"steps": 1000, "aspectBuckets": True},
     "z-image:deturbo": {"steps": 1000},
     "flux1": {"aspectBuckets": True},
+    # H3 measured 768px at 2.9x the step time of 512px; motion LoRAs start at 512px and a 3s clip.
+    "minimax-h3": {"resolution": 512, "clipSeconds": 3},
+    "ltx-2-5": {"resolution": 512, "clipSeconds": 3},
 }
 
 

@@ -141,3 +141,15 @@ def test_lora_defaults_keep_the_square_crop_and_a_constant_rate() -> None:
     merged = ts.merged_hyperparams({})
     assert merged["aspectBuckets"] is False
     assert merged["lrSchedule"] == "constant"
+
+
+def test_motion_loras_default_to_512px_and_a_3s_clip():
+    from inline_core.studio import training_store as ts
+
+    for arch in ("minimax-h3", "ltx-2-5"):
+        merged = ts.merged_hyperparams({"arch": arch})
+        assert (merged["resolution"], merged["clipSeconds"]) == (512, 3)
+    assert ts.merged_hyperparams({"arch": "minimax-h3", "resolution": 768, "clipSeconds": 6})[
+        "resolution"
+    ] == 768
+    assert ts.merged_hyperparams({"arch": "krea2"})["resolution"] == 1024

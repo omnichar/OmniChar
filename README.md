@@ -42,7 +42,7 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 
 ## Features
 
-- **[LoRA training](#train-a-lora)** on 8 models, image & video. Ideogram 4.6 trains on a 6GB card.
+- **[LoRA training](#train-a-lora)** on 9 models, image & video. Ideogram 4.6 trains on a 6GB card.
 - **[Full fine-tune](#fine-tune-a-base-model)** for Krea 2, Ideogram 4.6 & MOSS-Image.
 - **[Characters](#characters):** one `.char` file holds the face, body, clothes & voice, & every take gets a continuity score.
 - **[Auto-captioning](CAPTIONING.md#auto-captioning)** with Florence-2 or BLIP, as a sentence or as tags.
@@ -55,17 +55,18 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 
 <!-- The VRAM column mirrors TRAINING.md#benchmark-results and the fine-tune column full_vram.py; change those first. -->
 
-| Model                                                                     | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               | Guide                                    |
-| ------------------------------------------------------------------------- | ----- | -------- | ----------------------- | ------------------------------------------------------------ | ---------------------------------------- |
-| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                 | yes   | yes      | yes, ~8.6GB             | no                                                           | [guide](training-guides/flux-2.md)       |
-| [FLUX.1](https://huggingface.co/black-forest-labs/FLUX.1-dev) dev (4-bit) | yes   | yes      | yes, ~10.4GB            | no                                                           | [guide](training-guides/flux-1.md)       |
-| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                               | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       | [guide](training-guides/krea-2.md)       |
-| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)       | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   | [guide](training-guides/moss-image.md)   |
-| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                   | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) | [guide](training-guides/ideogram-4-6.md) |
-| Z-Image Turbo                                                             | yes   | yes      | yes, ~13.4GB            | no                                                           | [guide](training-guides/z-image.md)      |
-| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound)  | yes   | yes      | yes but slowly, ~12.7GB | no                                                           | [guide](training-guides/minimax-h3.md)   |
-| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)       | yes   | yes      | no, wants 48GB          | no                                                           | [guide](training-guides/ltx-2-5.md)      |
-| Hosted models (API Nodes)                                                 | no    | yes      | no GPU needed           | no                                                           | n/a                                      |
+| Model                                                                       | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               | Guide                                      |
+| --------------------------------------------------------------------------- | ----- | -------- | ----------------------- | ------------------------------------------------------------ | ------------------------------------------ |
+| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                   | yes   | yes      | yes, ~8.6GB             | no                                                           | [guide](training-guides/flux-2.md)         |
+| [FLUX.1](https://huggingface.co/black-forest-labs/FLUX.1-dev) dev (4-bit)   | yes   | yes      | yes, ~10.4GB            | no                                                           | [guide](training-guides/flux-1.md)         |
+| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                                 | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       | [guide](training-guides/krea-2.md)         |
+| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)         | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   | [guide](training-guides/moss-image.md)     |
+| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                     | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) | [guide](training-guides/ideogram-4-6.md)   |
+| [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1) (int8 ConvRot) | yes   | yes      | yes, ~11.2GB; 8GB works | no                                                           | [guide](training-guides/qwen-image-2-1.md) |
+| Z-Image Turbo                                                               | yes   | yes      | yes, ~13.4GB            | no                                                           | [guide](training-guides/z-image.md)        |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound)    | yes   | yes      | yes but slowly, ~12.7GB | no                                                           | [guide](training-guides/minimax-h3.md)     |
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)         | yes   | yes      | no, wants 48GB          | no                                                           | [guide](training-guides/ltx-2-5.md)        |
+| Hosted models (API Nodes)                                                   | no    | yes      | no GPU needed           | no                                                           | n/a                                        |
 
 Those are training peaks at 512px, except Ideogram 4.6 at 704px, which keeps the blocks a card
 cannot hold in system RAM and so trains in 4.0GB on a 6GB card. Training is cheaper than
@@ -303,8 +304,9 @@ step-distilled, so it is its own training base and needs no adapter, and 4-bit p
 card at 512px. **FLUX.2** trains on a klein Base build, 4B or 9B, and the adapter still loads on the
 distilled build afterwards. **MOSS-Image** trains through its int8 ConvRot file as stored, so the
 5.4GB base needs about 6.5GB at 512px. **Ideogram 4.6** trains text-to-image LoRAs and editing
-LoRAs from before and after pairs, on any card from 6GB up. **Krea 2**, **Z-Image**, **MOSS-Image**
-and **Ideogram 4.6** are covered in TRAINING.md.
+LoRAs from before and after pairs, on any card from 6GB up. **Qwen-Image 2.1** trains the same two
+kinds, on its guidance-distilled base with no adapter. **Krea 2**, **Z-Image**, **MOSS-Image**,
+**Ideogram 4.6** and **Qwen-Image 2.1** are covered in TRAINING.md.
 
 ### Dataset & captions
 
@@ -407,6 +409,10 @@ diffusion model, VAE and text encoder with visible progress. Nothing is fetched 
 - **[Ideogram 4.6](https://ideogram.ai/)** dev is a 9.3B model with readable text, 12 steps and no
   CFG, and it edits from reference images plus an instruction. About 12 seconds an image at 1024px on
   an L40S. Its weights are gated and non-commercial, with commercial use allowed below US$1M in revenue.
+- **[Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)** is the Qwen team's 7.1B
+  single-stream DiT. It edits from up to 10 ordered reference images, samples at 40 steps with CFG 1
+  (8 on the turbo build), and reads the Qwen3-VL 8B encoder Ideogram 4.6 uses. Built with Qwen,
+  under the Qwen Research License: non-commercial research use.
 - **[FLUX.2](https://bfl.ai/blog/flux-2)** is natively multi-reference: wire several images and the
   prompt addresses them by position. One node covers klein 4B and 9B, their Base builds, and dev.
 - **[MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)** generates video **and its
@@ -563,7 +569,7 @@ as build and wardrobe only. See [Characters](#characters).
 [Omnichar Cloud](https://cloud.omnichar.org), which runs in the browser. Local generation and LoRA
 training need one; see the table at the top.
 
-**Can I train a LoRA locally?** Yes, for all eight trainable architectures, on your own GPU: stills for the image
+**Can I train a LoRA locally?** Yes, for all nine trainable architectures, on your own GPU: stills for the image
 models, and short clips too for MiniMax H3 and LTX-2.5. The training nodes sit on the same canvas as everything else. See [TRAINING.md](TRAINING.md).
 
 **Can I train a LoRA without a GPU?** Yes, in [Omnichar Cloud](https://www.omnichar.org/lora-training/cloud),
@@ -571,13 +577,13 @@ billed in credits with the price shown before you start. The LoRA it makes is a 
 `.safetensors` file that loads here like any other.
 
 **What models can I run?** Locally: Z-Image Turbo, FLUX.1, FLUX.2, Krea 2, MOSS-Image, Ideogram
-4.6, MiniMax H3 and LTX-2.5. Hosted: the fal catalogue, with more providers to follow. Adding a new local model is a
+4.6, Qwen-Image 2.1, MiniMax H3 and LTX-2.5. Hosted: the fal catalogue, with more providers to follow. Adding a new local model is a
 Core change, not a UI release.
 
 **Does a LoRA trained here work in ComfyUI?** yes. since 1.3.44 every LoRA saves with the key
-prefix ComfyUI's loader expects (`transformer.` for Z-Image, Krea 2, FLUX.1 & FLUX.2,
-`diffusion_model.` for MOSS-Image, Ideogram 4.6, H3 & LTX-2.5), & a test pins it for all 8. it loads
-as long as your ComfyUI runs that base model.
+prefix ComfyUI's loader expects (`transformer.` for Z-Image, Krea 2, FLUX.1, FLUX.2 & Qwen-Image 2.1,
+`diffusion_model.` for MOSS-Image, Ideogram 4.6, H3 & LTX-2.5), & a test pins it for all 9. it loads
+as long as your ComfyUI runs that base model. Qwen-Image 2.1 checked in ComfyUI: 0.855 likeness against 0.863 here.
 
 **The UI is a blank page on Windows.** You are on a build older than v1.3.0. A clean Windows install
 maps `.js` to `text/plain` in the registry, Python honours that, and browsers will not run a module

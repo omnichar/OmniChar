@@ -49,6 +49,10 @@ def extract_from(tuned_file: str, rank: int, output_name: str, device: str) -> s
         from ..ideogram46.requirements import NOTICE
 
         carried["modelspec.license"] = NOTICE
+    if arch == "qwen-image-2.1":
+        from ..qwenimage21.requirements import NOTICE as QWEN_NOTICE
+
+        carried["modelspec.license"] = QWEN_NOTICE
     extract.extract(
         arch, str(base), tuned_file, rank, str(models_dir() / rel),
         {"inline_arch": arch, "inline_base": base.name, "inline_mode": "extracted",

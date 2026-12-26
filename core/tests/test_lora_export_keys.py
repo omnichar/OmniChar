@@ -16,6 +16,10 @@ CASES = {
     archs.FLUX2: ("transformer_blocks.0.attn.to_q", "transformer.transformer_blocks.0.attn.to_q"),
     archs.MOSS_IMAGE: ("layers.0.proj.ffn_down", "diffusion_model.layers.0.proj.ffn_down"),
     archs.IDEOGRAM46: ("layers.0.attention.qkv", "diffusion_model.layers.0.attention.qkv"),
+    archs.QWEN21: (
+        "transformer_blocks.0.img_mlp.gate_layer",
+        "transformer.transformer_blocks.0.img_mlp.gate_layer",
+    ),
     archs.MINIMAX_H3: ("transformer_blocks.0.ff.net.2", "diffusion_model.blocks.0.mlp.fc2"),
     archs.LTX25: (
         "transformer_blocks.0.attn1.to_q",

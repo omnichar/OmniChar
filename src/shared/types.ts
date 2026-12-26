@@ -745,9 +745,10 @@ export type TrainingArch =
   | 'ltx-2-5'
   | 'moss-image'
   | 'ideogram-4.6'
+  | 'qwen-image-2.1'
 
 /**
- * Which shape an LTX-2.5 or Ideogram 4.6 run trains in. `clip` learns from single items.
+ * Which shape an LTX-2.5, Ideogram 4.6 or Qwen-Image 2.1 run trains in. `clip` learns from single items.
  * `control` learns a transform from paired reference and target items (LTX's IC-LoRA, Ideogram's
  * edit pairs), so every dataset item needs a second item wired to it as the reference.
  */

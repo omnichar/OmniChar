@@ -65,6 +65,12 @@ _ENV = {
         "vae": "INLINE_MOSS_VAE",
         "text_encoders": "INLINE_MOSS_TEXT_ENCODER",
     },
+    # No adapter: guidance-, not step-distilled, like FLUX.1 dev; Fizgig's is unlicensed.
+    archs.QWEN21: {
+        "diffusion_models": "INLINE_QWEN21_MODEL",
+        "vae": "INLINE_QWEN21_VAE",
+        "text_encoders": "INLINE_QWEN21_TEXT_ENCODER",
+    },
     archs.IDEOGRAM46: {
         "diffusion_models": "INLINE_IDEOGRAM46_MODEL",
         "vae": "INLINE_IDEOGRAM46_VAE",
@@ -73,7 +79,11 @@ _ENV = {
 }
 
 #: Archs whose base is a ComfyUI int8 ConvRot or bf16 single file, chosen by base mode.
-_CONVROT_ARCHS = {archs.MOSS_IMAGE: "MOSS-Image", archs.IDEOGRAM46: "Ideogram 4.6"}
+_CONVROT_ARCHS = {
+    archs.MOSS_IMAGE: "MOSS-Image",
+    archs.IDEOGRAM46: "Ideogram 4.6",
+    archs.QWEN21: "Qwen-Image 2.1",
+}
 
 
 @dataclass
@@ -429,6 +439,8 @@ _ACTIVATION_MB_PER_TOKEN = {
     archs.MOSS_IMAGE: 0.7,
     # Provisional, scaled from MOSS by block width until the calibration run measures it.
     archs.IDEOGRAM46: 1.2,
+    # Ideogram's figure scaled by block width; held on 24/16/12/8GB caps at 1024px (2026-12-25).
+    archs.QWEN21: 1.1,
 }
 
 #: Room left for the adapter, its 8-bit optimizer state and allocator slack.
@@ -474,7 +486,8 @@ def resolve_quant(
         return _convrot_quant(arch, base_quant, models_dir, base_mode, resolution)
     if base_quant == "int8":
         raise RuntimeError(
-            f"{arch} has no int8 training path; int8 ConvRot is MOSS-Image's and Ideogram 4.6's. "
+            f"{arch} has no int8 training path; int8 ConvRot is MOSS-Image's, Ideogram 4.6's and "
+            "Qwen-Image 2.1's. "
             "Set the base precision back to auto."
         )
     if base_quant == "none":
@@ -741,6 +754,10 @@ def load_transformer(
         from . import ideogram46
 
         return ideogram46.load_base(diffusion, device, dtype, quant, resolution, adapter)
+    if arch == archs.QWEN21:
+        from . import qwenimage21
+
+        return qwenimage21.load_base(diffusion, device, dtype, quant, resolution, adapter)
     if arch == archs.KREA2:
         return loaders.load_krea2_transformer(
             diffusion, dtype, quant, device=device, loras=loras
@@ -791,6 +808,10 @@ def _base_file(root: Path, arch: str, base_mode: str) -> str:
 
 
 def _convrot_requirements(arch: str) -> Any:
+    if arch == archs.QWEN21:
+        from ..models.qwenimage21 import requirements as qwen_reqs
+
+        return qwen_reqs
     if arch == archs.IDEOGRAM46:
         from ..models.ideogram46 import requirements as ideogram_reqs
 

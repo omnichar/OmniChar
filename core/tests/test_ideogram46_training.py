@@ -128,9 +128,7 @@ def test_an_out_of_memory_error_on_ideogram_points_at_resolution_and_the_int8_ba
 
 
 def test_the_swap_plan_sizes_a_base_by_what_it_becomes_on_the_card() -> None:
-    from inline_core.training.ideogram46 import (
-        _resident_bytes,  # pyright: ignore[reportPrivateUsage]
-    )
+    from inline_core.training.blockswap import resident_bytes as _resident_bytes
 
     bf16, int8_file = 18_600_000_000, 9_600_000_000
     assert _resident_bytes(bf16, int8=False) == bf16

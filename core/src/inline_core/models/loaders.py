@@ -259,7 +259,32 @@ _IDEOGRAM46 = ArchSpec(
     ),
 )
 
+#: Qwen-Image 2.1's repo is ungated, and its processor folder is the encoder's whole template.
+_QWEN21 = ArchSpec(
+    key="qwen-image-2.1",
+    assets_repo="Qwen/Qwen-Image-2.1",
+    asset_files=tuple(
+        AssetFile(path)
+        for path in (
+            "transformer/config.json",
+            "vae/config.json",
+            "scheduler/scheduler_config.json",
+            "text_encoder/config.json",
+            "processor/added_tokens.json",
+            "processor/chat_template.jinja",
+            "processor/merges.txt",
+            "processor/preprocessor_config.json",
+            "processor/special_tokens_map.json",
+            "processor/tokenizer.json",
+            "processor/tokenizer_config.json",
+            "processor/video_preprocessor_config.json",
+            "processor/vocab.json",
+        )
+    ),
+)
+
 SPECS: dict[str, ArchSpec] = {
+    _QWEN21.key: _QWEN21,
     _ZIMAGE.key: _ZIMAGE,
     _KREA2.key: _KREA2,
     _FLUX2_KLEIN_4B.key: _FLUX2_KLEIN_4B,

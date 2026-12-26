@@ -81,6 +81,10 @@ def base_components(arch: str, base_mode: str) -> list[ModelComponent]:
         from .ideogram46 import requirements as reqs
 
         return reqs.training_requirements(base_mode)
+    if arch == "qwen-image-2.1":
+        from .qwenimage21 import requirements as reqs
+
+        return reqs.training_requirements(base_mode)
     if arch == "ltx-2-5":
         from .ltx25 import requirements as reqs
 

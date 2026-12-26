@@ -12,4 +12,5 @@ export const ARCHS: { value: TrainingArch; label: string }[] = [
   { value: 'ltx-2-5', label: 'LTX-2.5 (video)' },
   { value: 'moss-image', label: 'MOSS-Image' },
   { value: 'ideogram-4.6', label: 'Ideogram 4.6' },
+  { value: 'qwen-image-2.1', label: 'Qwen-Image 2.1' },
 ]

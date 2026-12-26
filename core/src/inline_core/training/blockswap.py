@@ -130,3 +130,81 @@ class BlockSwap:
                 return _inner(*args, **kwargs)
 
             block.forward = functools.update_wrapper(run, inner)
+
+
+def _cuda_card(device: str) -> int | None:
+    """Total VRAM of ``device``, or None when it is not a CUDA card."""
+    import torch
+
+    if not str(device).startswith("cuda") or not torch.cuda.is_available():
+        return None
+    props: Any = torch.cuda.get_device_properties(torch.device(device))
+    return int(props.total_memory)
+
+
+def card_below(need: int, device: str) -> bool:
+    card = _cuda_card(device)
+    return card is not None and card < need
+
+
+def resident_bytes(on_disk: int, int8: bool) -> int:
+    """Storing a bf16 file int8 at load halves it; an int8 file is already its resident size."""
+    return on_disk // 2 if int8 and on_disk >= 12 * 1024**3 else on_disk
+
+
+def _activation_bytes(arch: str, resolution: int) -> int:
+    from . import models
+
+    return models._activation_bytes(arch, resolution)  # pyright: ignore[reportPrivateUsage]
+
+
+def swap_wanted(arch: str, file: str, device: str, int8: bool, resolution: int) -> bool:
+    """Whether the whole base plus activations would overflow this card."""
+    from pathlib import Path
+
+    card = _cuda_card(device)
+    if card is None:
+        return False
+    resident = resident_bytes(Path(file).stat().st_size, int8)
+    return resident + _activation_bytes(arch, resolution) + MARGIN_BYTES > card
+
+
+def _block_bytes(block: Any) -> int:
+    return sum(t.numel() * t.element_size() for t in frozen_tensors(block))
+
+
+def install_swap(transformer: Any, stack: str, arch: str, device: str, resolution: int) -> Any:
+    """Size the swap from the card, move the adapter on, and lend ``stack`` blocks per forward."""
+    import torch
+
+    blocks = list(getattr(transformer, stack))
+    swapped = blocks_to_swap(
+        _cuda_card(device) or 0,
+        sum(_block_bytes(c) for n, c in transformer.named_children() if n != stack),
+        [_block_bytes(b) for b in blocks],
+        _activation_bytes(arch, resolution),
+    )
+    for i, block in enumerate(blocks):
+        if i >= swapped:
+            block.to(device)
+    for p in transformer.parameters():
+        if p.requires_grad and p.device.type != torch.device(device).type:
+            p.data = p.data.to(device)
+    rest = torch.nn.ModuleList(c for n, c in transformer.named_children() if n != stack)
+    swap = BlockSwap(blocks, swapped, device, rest)
+    swap.install()
+    print(f"Block swap: {swapped} of {len(blocks)} blocks from host RAM", flush=True)
+    return swap
+
+
+def reclaim() -> None:
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except ImportError:
+        pass

@@ -48,6 +48,10 @@ def _message_for(error: Exception, manifest: dict[str, Any]) -> str:
             " Ideogram 4.6 already keeps what does not fit in system RAM, so close other programs"
             " using the GPU, or pick the int8 base."
         ),
+        "qwen-image-2.1": (
+            " Qwen-Image 2.1 already swaps blocks through system RAM, so close other programs"
+            " using the GPU, or pick the int8 base."
+        ),
     }
     floor = floors.get(str(manifest.get("arch")), "")
     return (

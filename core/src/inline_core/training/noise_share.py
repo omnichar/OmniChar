@@ -11,7 +11,7 @@ from . import arch as archs
 #: Archs whose ``shift`` is the logit-normal mean itself: ``sigmoid(shift + N(0, 1))``.
 LOGIT_NORMAL_ARCHS = frozenset({archs.IDEOGRAM46})
 #: Archs that push ``sigmoid(N(0, 1))`` through the static shift ``s*u / (1 + (s-1)*u)``.
-SHIFTED_ARCHS = frozenset({archs.Z_IMAGE, archs.MINIMAX_H3, archs.LTX25})
+SHIFTED_ARCHS = frozenset({archs.Z_IMAGE, archs.MINIMAX_H3, archs.LTX25, archs.QWEN21})
 #: Archs that sample ``sigmoid(N(0, 1))`` unshifted and apply their shift only at inference.
 UNSHIFTED_ARCHS = frozenset({archs.KREA2, archs.FLUX1, archs.FLUX2, archs.MOSS_IMAGE})
 SUPPORTED_ARCHS = LOGIT_NORMAL_ARCHS | SHIFTED_ARCHS | UNSHIFTED_ARCHS

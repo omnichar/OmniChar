@@ -12,6 +12,16 @@ describe('LoRA defaults per architecture', () => {
     })
   })
 
+  it('trains Qwen-Image 2.1 for 1000 steps at its own aspect and the shared rate, as Core does', () => {
+    expect(loraDefaultsFor('qwen-image-2.1', 'bf16')).toEqual({
+      steps: 1000,
+      learningRate: 1e-4,
+      aspectBuckets: true,
+      resolution: 1024,
+      clipSeconds: 1,
+    })
+  })
+
   it('gives Krea 2 Turbo its own defaults and leaves Krea 2 RAW on the shared ones', () => {
     expect(loraDefaultsFor('krea2', 'turbo_adapter')).toMatchObject({
       steps: 1000,

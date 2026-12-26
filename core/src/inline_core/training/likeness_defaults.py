@@ -10,6 +10,8 @@ from . import arch as archs
 #: seed-to-seed drift from 0.104 to 0.032; EMA 0.98 scored +0.10. The default share is only 4.5%.
 LORA_DEFAULTS: dict[str, dict[str, float]] = {
     archs.IDEOGRAM46: {"lowNoiseShare": 0.16, "emaDecay": 0.98},
+    # No share: 2.1's own shift already puts 24% of steps below 0.5, so 16% would take detail away.
+    archs.QWEN21: {"emaDecay": 0.98},
 }
 
 

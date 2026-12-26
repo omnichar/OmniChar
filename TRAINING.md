@@ -39,7 +39,7 @@ A finished run's card on the **Trained** tab has a **Review checkpoints** button
 - **Identity match.** Each still is scored with the same face encoder the character tools use. Pick a character from your library to score against it; otherwise the dataset's own photos are the reference, which needs at least a handful of images with a detectable face. A style or object LoRA has no face to measure, so its columns read "not measured" rather than a low number.
 - **Recommended.** The column with the highest mean match is marked, but only when every column was measured. A later checkpoint is not always better: a LoRA that has started copying its training poses can lose match on a prompt it never saw.
 - **Use this checkpoint** copies that snapshot into `models/loras/`, where a Load LoRA node can pick it. The final LoRA is already there.
-- **Which base renders it.** Krea 2 is reviewed on Turbo (RAW only if Turbo is not installed), FLUX.2 on the distilled klein of the trained size (the base if that is missing), Z-Image on Turbo, FLUX.1 on dev and MOSS-Image on its SFT build. The review renders at the run's training resolution, clamped to 512-1024.
+- **Which base renders it.** Krea 2 is reviewed on Turbo (RAW only if Turbo is not installed), FLUX.2 on the distilled klein of the trained size (the base if that is missing), Z-Image on Turbo, FLUX.1 on dev, MOSS-Image on its SFT build, and Qwen-Image 2.1 on its base build. The review renders at the run's training resolution, clamped to 512-1024.
 - **Cost.** The base reloads once per checkpoint, because each LoRA is fused into it. Past 24 renders the dialog asks you to confirm. Training and a review never share the GPU: each refuses to start while the other is running.
 - **Not covered yet:** MiniMax H3 and LTX-2.5, whose LoRAs need clips to judge.
 
@@ -57,7 +57,7 @@ A dataset's trigger word is prepended to every caption during training, so the m
 
 ## Architecture and base model modes
 
-The Trainer's Adjust panel picks the **architecture** first (Z-Image, Krea 2, FLUX.1, FLUX.2, MOSS-Image, Ideogram 4.6, MiniMax H3, or LTX-2.5), then a base within it. Training directly on a step-distilled checkpoint breaks the distillation down (turbo drift), so each architecture offers a way around that.
+The Trainer's Adjust panel picks the **architecture** first (Z-Image, Krea 2, FLUX.1, FLUX.2, MOSS-Image, Ideogram 4.6, Qwen-Image 2.1, MiniMax H3, or LTX-2.5), then a base within it. Training directly on a step-distilled checkpoint breaks the distillation down (turbo drift), so each architecture offers a way around that.
 
 **Krea 2** avoids the problem outright, which is why it is the recommended path:
 
@@ -85,6 +85,16 @@ Both bases can sit in `models/diffusion_models/` at once; the **Base** setting p
 - **No bf16 autocast.** The reference training script warns it corrupts the forward pass, so the base is held in bf16 and the LoRA trains in full precision.
 - **Defaults: 1,200 steps at learning rate 5e-5, aspect buckets on, used at strength 0.8.** 1,500 steps at 1e-4 overcooked Ideogram in our tests.
 - **A LoRA you share is a derivative** under the Ideogram Non-Commercial Model Agreement. The trainer writes Ideogram's notice into the file's `modelspec.license` metadata.
+
+**Qwen-Image 2.1** trains on its base build, bf16 or int8 ConvRot, from [Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1). Built with Qwen. The full guide is [training-guides/qwen-image-2-1.md](training-guides/qwen-image-2-1.md).
+
+- **Two training modes, the same as Ideogram 4.6.** Text to image learns a character, product or style. Edit pairs learn an edit from before and after images, with the instruction as the caption; set the dataset to Control and attach each before image as its reference.
+- **No training adapter.** The base is guidance-distilled (40 steps at CFG 1), not step-distilled, the same case as FLUX.1 dev, so it is its own training base. The turbo build is step-distilled and is never offered as a base, but the LoRA loads on it.
+- **bf16 is the recommended base, int8 the one for smaller cards.** `qwen_image_2.1_bf16.safetensors` is 14.2GB and `qwen_image_2.1_int8_convrot.safetensors` 7.26GB. Like MOSS-Image and Ideogram, it uses int8 ConvRot where other models use 4-bit. Small cards swap blocks through system RAM.
+- **The text encoder is Ideogram's.** `qwen3vl_8b_int8_convrot.safetensors`, so an Ideogram install already has it. Comfy-Org's Qwen-Image 2.1 repo has the same file with no access gate.
+- **Defaults: rank 16, 1,000 steps at learning rate 1e-4, 1024px, aspect buckets on, EMA 0.98, face detail share off.** On Lin, likeness peaked at 1,000 steps (0.863 on the base, 0.902 on turbo) and did not improve after. EMA is Ideogram's measured recipe. The share stays off because the model's own schedule already puts 24% of steps near the finished image, more than the 16% that helped Ideogram.
+- **A LoRA you share inherits the Qwen Research License Agreement:** non-commercial research use; commercial use needs a separate licence from Qwen. The trainer writes the Qwen notice into the file's `modelspec.license` metadata.
+- **VRAM and speed:** 17.9GB at 1.17s per step (bf16) and 13.8GB at 1.27s (int8) at 1024px on an RTX PRO 6000. An 8GB card trains it with 24 of 32 blocks in system RAM, at 7.5GB peak, and needs about 24GB of RAM for the caption pass.
 
 **FLUX.1** trains on **dev**, and needs no adapter either - but for a different reason to FLUX.2:
 
@@ -350,6 +360,8 @@ Each run fills the card it has, so 1024px on 8GB moves more blocks off and peaks
 A full Ideogram character run on the bf16 base (10 images, rank 32, learning rate 1e-4, 1024px, 1,500 steps) took 75 minutes on the L40S at 2.9s per step, with a 22.8GB peak in `nvidia-smi` and 2.3GB of system RAM. Identity held from step 500, and later checkpoints drifted toward the dataset's outfits, so review every snapshot rather than keeping the last.
 
 That run predates the current defaults (1,200 steps at 5e-5 with aspect buckets). They are being measured on the Lin dataset for [the character LoRA training comparison](training-guides/character-lora-training-comparison.md).
+
+Qwen-Image 2.1, int8 base, 1024px, rank 16, simulated on an L40S with the memory capped: 13.6GB peak on a 24GB card, 11.2GB on 16GB (no blocks in system RAM), 11.2GB on 12GB (4 of 32 blocks swapped) and 7.5GB on 8GB (24 of 32). The 8GB caption pass used 24.2GB of system RAM.
 
 **FLUX.1's 4-bit peak depends on where the base is quantised.** bitsandbytes quantises on the move
 to CUDA, so streaming the base straight to the card materialises all 24GB of it first and the run

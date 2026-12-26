@@ -66,6 +66,11 @@ def build(
     base = models.loader_arch(arch, models_dir, base_mode)
     if base != arch:
         settings["base"] = base
+    if arch == archs.QWEN21:
+        from ..models.qwenimage21 import requirements as qwen_reqs
+
+        encoder = qwen_reqs.resolve_text_encoder(root=Path(models_dir))
+        settings["encoder"] = encoder.name if encoder else ""
     if arch == archs.IDEOGRAM46:
         from ..models.ideogram46 import requirements as ideogram_reqs
 
@@ -128,6 +133,14 @@ def _encode(
             clip_window=clip_window, mode=training_mode, on_status=on_status,
         )
         return items, unconditional, _VIDEO_SHIFTS[archs.LTX25]
+
+    if arch == archs.QWEN21:
+        from . import qwenimage21
+
+        return qwenimage21.precache(
+            dataset_dir, models_dir, device, dtype, resolution, flip, dropout > 0,
+            mode=training_mode, on_status=on_status, bucketed=bucketed,
+        )
 
     if arch == archs.IDEOGRAM46:
         from . import ideogram46

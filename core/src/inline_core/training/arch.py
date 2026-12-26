@@ -9,7 +9,8 @@ All of them are rectified flow, but with **opposite conventions**, which is exac
 detail a test should pin: Z-Image and MiniMax H3 predict ``clean - noise`` at timestep
 ``1 - sigma``, while Krea 2, FLUX.1, FLUX.2 and LTX-2.5 predict ``noise - clean`` at ``sigma``.
 MOSS-Image predicts ``noise - clean`` too, but at ``sigma * 1000``, the scale its scheduler feeds.
-Ideogram 4.6 takes Z-Image's side: ``clean - noise`` at ``1 - sigma``.
+Ideogram 4.6 takes Z-Image's side: ``clean - noise`` at ``1 - sigma``; Qwen-Image 2.1 takes
+Krea 2's.
 
 LTX-2.5 is the one that looks like a third convention and is not. Its published model is an
 ``X0Model`` returning a denoised latent, but that is a weightless wrapper over a velocity model, and
@@ -31,6 +32,7 @@ MINIMAX_H3 = "minimax-h3"
 LTX25 = "ltx-2-5"
 MOSS_IMAGE = "moss-image"
 IDEOGRAM46 = "ideogram-4.6"
+QWEN21 = "qwen-image-2.1"
 
 #: LTX-2.5 trains in two shapes. A **Clip LoRA** learns a look and how it moves, from single clips.
 #: A **Control LoRA** learns a transform from paired reference and target clips - upstream calls
@@ -583,7 +585,32 @@ def _ltx25_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, 
     return tools.patchifier.unpatchify(velocity, output_shape=tools.target_shape)[0]
 
 
+# --- Qwen-Image 2.1 -------------------------------------------------------------------------------
+
+#: Diffusers' names; ComfyUI's fused ``gate_up`` splits into ``gate_layer`` and ``proj`` both ways.
+_QWEN21_TARGETS = [
+    "to_q", "to_k", "to_v", "to_out.0", "img_mlp.proj", "img_mlp.gate_layer", "img_mlp.out",
+]
+
+
+def _qwen21_forward(transformer: Any, noisy: Any, timestep: Any, item: dict[str, Any]) -> Any:
+    from . import qwenimage21
+
+    return qwenimage21.forward(transformer, noisy, timestep, item)
+
+
 ARCHS: dict[str, TrainingArch] = {
+    QWEN21: TrainingArch(
+        key=QWEN21,
+        target_modules=_QWEN21_TARGETS,
+        # The scheduler's exponential shift at exp(mu) is this static shift, so Z-Image's sampler.
+        sigma=_zimage_sigma,
+        # The pipeline hands the transformer t / 1000, its sigma, and steps Euler on noise - clean.
+        timestep=lambda sigma: sigma,
+        target=lambda clean, noise: noise - clean,
+        forward=_qwen21_forward,
+        export_prefix=_DIFFUSERS_PREFIX,
+    ),
     Z_IMAGE: TrainingArch(
         key=Z_IMAGE,
         target_modules=_ZIMAGE_TARGETS,

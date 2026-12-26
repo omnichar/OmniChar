@@ -49,6 +49,8 @@ _DEFAULT_HYPERPARAMS: dict[str, Any] = {
 #: "arch:baseMode" wins over "arch". Ideogram: internal A/B 2026-12-20; rest: Lin sweep 2026-12-21.
 LORA_ARCH_DEFAULTS: dict[str, dict[str, Any]] = {
     "ideogram-4.6": {"steps": 1200, "learningRate": 5e-5, "aspectBuckets": True},
+    # Lin, 2026-12-23: likeness 0.856 at 750, 0.863 at 1000, flat to 1750 and 0.846 at 2000.
+    "qwen-image-2.1": {"steps": 1000, "learningRate": 1e-4, "aspectBuckets": True},
     "krea2:turbo_adapter": {"steps": 1000, "aspectBuckets": True},
     "z-image:deturbo": {"steps": 1000},
     "flux1": {"aspectBuckets": True},

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import gc
 import math
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import blockswap
 from .images import open_upright
 
 #: The reference recipe's logit-normal mean before the 0.5 * log(pixels / 512^2) resolution shift.
@@ -114,7 +114,7 @@ def _encode_pixels(
                     item["ref_grids"] = torch.tensor([ref_grid], dtype=torch.long)
                 items.append(item)
     del vae
-    _reclaim()
+    blockswap.reclaim()
     return items
 
 
@@ -130,7 +130,7 @@ def _encode_captions(
     encoder_file = reqs.resolve_text_encoder(root=root)
     if encoder_file is None:
         raise RuntimeError(f"No Qwen3-VL 8B encoder found. Add {reqs.TEXT_ENCODER_FILE}.")
-    small = _card_below(Path(encoder_file).stat().st_size + 2 * 1024**3, device)
+    small = blockswap.card_below(Path(encoder_file).stat().st_size + 2 * 1024**3, device)
     encoders = list(enc.build_text_encoder(str(encoder_file), dtype, "cpu" if small else device))
     if small:
         from ..models.ideogram46.memory import stream
@@ -156,7 +156,7 @@ def _encode_captions(
             if want_unconditional else None
         )
     encoders.clear()
-    _reclaim()
+    blockswap.reclaim()
     return unconditional
 
 
@@ -210,7 +210,7 @@ def load_base(
     from .moss import enable_checkpointing
 
     int8 = quant is Quantization.INT8
-    swapping = _swap_wanted(file, device, int8, resolution)
+    swapping = blockswap.swap_wanted(IDEOGRAM46_KEY, file, device, int8, resolution)
     transformer: Any = build_transformer(
         file,
         dtype,
@@ -229,7 +229,9 @@ def load_base(
 
     def checkpointing() -> None:
         if swapping:
-            transformer.block_swap = _install_swap(transformer, device, resolution)
+            transformer.block_swap = blockswap.install_swap(
+                transformer, "layers", IDEOGRAM46_KEY, device, resolution
+            )
         enable_checkpointing(transformer)
 
     # The trainer asks for diffusers' spelling, which this model would refuse as unsupported.
@@ -237,81 +239,6 @@ def load_base(
     return transformer
 
 
-def _block_bytes(block: Any) -> int:
-    from .blockswap import frozen_tensors
-
-    return sum(t.numel() * t.element_size() for t in frozen_tensors(block))
-
-
-def _activation_bytes(resolution: int) -> int:
-    from . import models
-
-    return models._activation_bytes(IDEOGRAM46_KEY, resolution)  # pyright: ignore[reportPrivateUsage]
-
-
-def _card_below(need: int, device: str) -> bool:
-    import torch
-
-    if not str(device).startswith("cuda") or not torch.cuda.is_available():
-        return False
-    return torch.cuda.get_device_properties(torch.device(device)).total_memory < need
-
-
-def _resident_bytes(on_disk: int, int8: bool) -> int:
-    """Storing a bf16 file int8 at load halves it; an int8 file is already its resident size."""
-    return on_disk // 2 if int8 and on_disk >= 12 * 1024**3 else on_disk
-
-
-def _swap_wanted(file: str, device: str, int8: bool, resolution: int) -> bool:
-    """Whether the whole base plus activations would overflow this card."""
-    import torch
-
-    if not str(device).startswith("cuda") or not torch.cuda.is_available():
-        return False
-    resident = _resident_bytes(Path(file).stat().st_size, int8)
-    card = torch.cuda.get_device_properties(torch.device(device)).total_memory
-    from .blockswap import MARGIN_BYTES
-
-    return resident + _activation_bytes(resolution) + MARGIN_BYTES > card
-
-
-def _install_swap(transformer: Any, device: str, resolution: int) -> Any:
-    """Size the swap from the card, move the adapter on, and lend swapped blocks per forward."""
-    import torch
-
-    from .blockswap import BlockSwap, blocks_to_swap
-
-    blocks = list(transformer.layers)
-    sizes = [_block_bytes(b) for b in blocks]
-    swapped = blocks_to_swap(
-        torch.cuda.get_device_properties(torch.device(device)).total_memory,
-        sum(_block_bytes(c) for n, c in transformer.named_children() if n != "layers"),
-        sizes,
-        _activation_bytes(resolution),
-    )
-    for i, block in enumerate(blocks):
-        if i >= swapped:
-            block.to(device)
-    for p in transformer.parameters():
-        if p.requires_grad and p.device.type != torch.device(device).type:
-            p.data = p.data.to(device)
-    rest = torch.nn.ModuleList(c for n, c in transformer.named_children() if n != "layers")
-    swap = BlockSwap(blocks, swapped, device, rest)
-    swap.install()
-    print(f"Block swap: {swapped} of {len(blocks)} blocks from host RAM", flush=True)
-    return swap
-
 
 def _silent(_text: str) -> None:
     return None
-
-
-def _reclaim() -> None:
-    gc.collect()
-    try:
-        import torch
-
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except ImportError:
-        pass

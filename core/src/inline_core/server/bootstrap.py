@@ -107,6 +107,15 @@ def _register_builtins(
     except ImportError:
         pass
     try:
+        from ..models.qwenimage21.provider import QwenImage21Provider
+        from ..models.qwenimage21.runner import QWEN_IMAGE_21, register_qwen21
+
+        register_qwen21(registry, store, policy)
+        requirements.register(QWEN_IMAGE_21.type, QwenImage21Provider())
+        registered.append(QWEN_IMAGE_21.type)
+    except ImportError:
+        pass
+    try:
         from ..models.flux2.provider import Flux2Provider
         from ..models.flux2.runner import FLUX2, register_flux2
 

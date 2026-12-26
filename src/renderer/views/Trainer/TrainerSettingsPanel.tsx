@@ -77,6 +77,11 @@ const BASES: Record<TrainingArch, { value: TrainingBaseMode; label: string }[]> 
     { value: 'bf16', label: 'Ideogram 4.6 dev, bf16 (recommended)' },
     { value: 'int8', label: 'Ideogram 4.6 dev, int8 (for smaller cards)' },
   ],
+  // Never turbo: it is step-distilled, and the base's LoRA loads on turbo anyway.
+  'qwen-image-2.1': [
+    { value: 'bf16', label: 'Qwen-Image 2.1, bf16 (recommended)' },
+    { value: 'int8', label: 'Qwen-Image 2.1, int8 (for smaller cards)' },
+  ],
 }
 
 /**
@@ -84,7 +89,17 @@ const BASES: Record<TrainingArch, { value: TrainingBaseMode; label: string }[]> 
  * cards people have; MiniMax H3 is absent for the opposite reason - it is 4-bit only, and a picker
  * with one option is a lie. Both are hidden rather than shown and then refused.
  */
-const QUANTIZABLE: TrainingArch[] = ['krea2', 'flux1', 'flux2', 'moss-image', 'ideogram-4.6']
+const QUANTIZABLE: TrainingArch[] = [
+  'krea2',
+  'flux1',
+  'flux2',
+  'moss-image',
+  'ideogram-4.6',
+  'qwen-image-2.1',
+]
+
+/** The image archs that also train edit pairs, through the same `control` dataset mode as LTX. */
+const EDIT_PAIR_ARCHS: TrainingArch[] = ['ideogram-4.6', 'qwen-image-2.1']
 
 const QUANTS: { value: TrainingBaseQuant; label: string }[] = [
   { value: 'auto', label: 'Auto (fit to this GPU)' },
@@ -92,7 +107,7 @@ const QUANTS: { value: TrainingBaseQuant; label: string }[] = [
   { value: 'nf4', label: '4-bit (NF4)' },
 ]
 
-/** MOSS-Image and Ideogram quantize to int8 ConvRot instead: neither runs on NF4 weights. */
+/** MOSS-Image, Ideogram and Qwen-Image 2.1 quantize to int8 ConvRot instead of NF4. */
 const MOSS_QUANTS: { value: TrainingBaseQuant; label: string }[] = [
   { value: 'auto', label: 'Auto (fit to this GPU)' },
   { value: 'none', label: 'Full precision (bf16)' },
@@ -112,7 +127,7 @@ const SCOPES: { value: TrainingLoraScope; label: string }[] = [
 ]
 
 function quantsFor(arch: TrainingArch): { value: TrainingBaseQuant; label: string }[] {
-  return arch === 'moss-image' || arch === 'ideogram-4.6' ? MOSS_QUANTS : QUANTS
+  return arch === 'moss-image' || EDIT_PAIR_ARCHS.includes(arch) ? MOSS_QUANTS : QUANTS
 }
 
 export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.Element | null {
@@ -321,6 +336,12 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
             The file carries Ideogram's licence notice in its metadata; keep it if you share it.
           </span>
         )}
+        {arch === 'qwen-image-2.1' && (
+          <span className="text-[10px] text-zinc-600">
+            Wire the result into the Qwen-Image 2.1 node's LoRA input; it loads on the turbo build
+            too. Qwen's research licence is non-commercial, and the file carries its notice.
+          </span>
+        )}
         {arch === 'ltx-2-5' && (
           <span className="text-[10px] text-zinc-600">
             Trains on clips. Wire the result into any LTX-2.5 node's LoRA input. A 22B base, so this
@@ -329,7 +350,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
         )}
       </label>
 
-      {arch === 'ideogram-4.6' && (
+      {EDIT_PAIR_ARCHS.includes(arch) && (
         <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
           Training mode
           <select
@@ -431,7 +452,9 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
               ? 'int8 freezes the base at 5.4GB and trains the LoRA full precision: about 6.5GB at 512px instead of 11GB.'
               : arch === 'ideogram-4.6'
                 ? 'int8 freezes the 9.3B base at about 9.6GB and trains the LoRA full precision.'
-                : '4-bit freezes the base at NF4 and trains the LoRA full precision: ~12GB at 512px instead of ~30GB.'}
+                : arch === 'qwen-image-2.1'
+                  ? 'int8 freezes the 7.1B base at about 7.3GB and trains the LoRA full precision.'
+                  : '4-bit freezes the base at NF4 and trains the LoRA full precision: ~12GB at 512px instead of ~30GB.'}
           </span>
         </label>
       )}

@@ -164,6 +164,10 @@ def _trigger(manifest: dict[str, Any]) -> dict[str, str]:
 
 def _licence(arch: str) -> dict[str, str]:
     """The notice a derivative of a licensed base must carry wherever the file goes."""
+    if arch == archs.QWEN21:
+        from ..models.qwenimage21.requirements import NOTICE as QWEN_NOTICE
+
+        return {"modelspec.license": QWEN_NOTICE}
     if arch != archs.IDEOGRAM46:
         return {}
     from ..models.ideogram46.requirements import NOTICE

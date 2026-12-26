@@ -74,6 +74,12 @@ From [Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1)
 
   Without the LoRA she scores 0.19 on the base. Past 1,000 steps nothing improves.
 
+  ![Qwen-Image 2.1 Lin LoRA likeness by training steps: base and turbo both peak at 1,000 steps, 0.863 and 0.902](images/qwen-image-2-1/likeness-by-steps.webp)
+
+  ![One prompt across the run: a different woman with no LoRA, then Lin at 250, 750, 1,000 and 2,000 steps](images/qwen-image-2-1/lin-by-steps.webp)
+
+  ![Eight renders of Lin from the step-1,000 LoRA on the int8 base: Paris street, cafe, golden hour, red gown, beach, studio, black and white, profile](images/qwen-image-2-1/lin-gallery.webp)
+
 - Face detail share is off by default. Qwen-Image 2.1's own schedule already puts 24% of steps near the finished image, more than the 16% that helped Ideogram 4.6. EMA 0.98 comes from Ideogram's measured recipe; the run above used both.
 - There is no training adapter. Qwen-Image 2.1 is guidance-distilled (40 steps at CFG 1), not step-distilled, the same case as FLUX.1 dev, so the base is the training base. Without one, Lin reached 0.863, in line with our other models, so we skipped the adapter A/B.
 - Pick the checkpoint from its renders in **Review checkpoints**.

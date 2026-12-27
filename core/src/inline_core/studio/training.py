@@ -886,6 +886,7 @@ class Training:
             payload["loraPath"] = self._copy_to_loras(run_id, written, step)
         except Exception as error:  # noqa: BLE001 - training is the expensive thing in flight
             logger.warning("Could not export the snapshot at step %d: %s", step, error)
+        self._log(run_id, f"saved checkpoint step {step}")
         self._events.broadcast("events:trainingSnapshot", payload)
 
     def _on_progress(self, run_id: str, msg: dict[str, Any]) -> None:

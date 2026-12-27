@@ -322,6 +322,8 @@ def test_a_snapshot_is_exported_as_soon_as_it_is_written(
     # The event names where it landed, so the UI can say "added" without a round trip.
     assert payload["loraPath"].startswith("loras/")
     assert (models / payload["loraPath"]).is_file()
+    # The run log says so too, so a reader watching the log sees each checkpoint land.
+    assert ("events:trainingLog", {"runId": "run1", "line": "saved checkpoint step 400"}) in events
 
 
 def test_a_failed_snapshot_export_never_stops_the_run(

@@ -1,4 +1,4 @@
-import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE, TRAIN_LOKR_NODE } from '@shared/trainingNodes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
@@ -69,6 +69,7 @@ import { DirectorNode } from './nodes/DirectorNode'
 import { TrainDatasetNode } from '../Trainer/nodes/TrainDatasetNode'
 import { CaptionNode } from '../Trainer/nodes/CaptionNode'
 import { TrainerNode } from '../Trainer/nodes/TrainerNode'
+import { LokrTrainerNode } from '../Trainer/nodes/LokrTrainerNode'
 import { LossGraphNode } from '../Trainer/nodes/LossGraphNode'
 import { FinetuneNode } from '../Trainer/nodes/FinetuneNode'
 import { ExtractLoraNode } from '../Trainer/nodes/ExtractLoraNode'
@@ -153,6 +154,7 @@ const nodeTypes: NodeTypes = {
   'train/dataset': TrainDatasetNode,
   'train/caption': CaptionNode,
   'train/lora': TrainerNode,
+  [TRAIN_LOKR_NODE]: LokrTrainerNode,
   [TRAIN_FULL_NODE]: FinetuneNode,
   [EXTRACT_LORA_NODE]: ExtractLoraNode,
   'train/loss': LossGraphNode,
@@ -806,6 +808,7 @@ function Board(): React.JSX.Element {
       case 'train/dataset':
       case 'train/caption':
       case 'train/lora':
+      case TRAIN_LOKR_NODE:
       case TRAIN_FULL_NODE:
       case EXTRACT_LORA_NODE:
       case 'train/loss':

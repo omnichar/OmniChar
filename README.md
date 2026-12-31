@@ -43,6 +43,7 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 ## Features
 
 - **[LoRA training](#train-a-lora)** on 9 models, image & video. Ideogram 4.6 trains on a 6GB card.
+- **[LoKr training](training-guides/lokr/README.md)** on the same 9 models, for when a LoRA won't hold a face or a fine texture.
 - **[Full fine-tune](#fine-tune-a-base-model)** for Krea 2, Ideogram 4.6 & MOSS-Image.
 - **[Characters](#characters):** one `.char` file holds the face, body, clothes & voice, & every take gets a continuity score.
 - **[Auto-captioning](CAPTIONING.md#auto-captioning)** with Florence-2 or BLIP, as a sentence or as tags.
@@ -335,6 +336,13 @@ Z-Image got worse after 1,000, so keep the checkpoints. the
 [training guides](training-guides/README.md) have a page per model, & the
 [likeness study](training-guides/character-lora-training-comparison.md) has every number.
 
+### LoKr
+
+the **Train LoKr** node sits right below Train LoRA & trains a LyCORIS LoKr instead: same dataset,
+same run controls, same `models/loras/` output, with **Factor** in place of rank. reach for it when a
+LoRA at a sensible rank still isn't holding the face. [LoKr guides](training-guides/lokr/README.md) ·
+[TRAINING.md](TRAINING.md#lokr)
+
 Already installed with `--extra all`? The trainer is ready. Otherwise
 `./webui.sh --install --extra training`.
 
@@ -347,6 +355,7 @@ Already installed with `--extra all`? The trainer is ready. Otherwise
 [control LoRAs](TRAINING.md#control-loras) ·
 [datasets and outputs](TRAINING.md#datasets-and-outputs) ·
 [stop and resume](TRAINING.md#stop-and-resume) ·
+[LoKr](TRAINING.md#lokr) ·
 [trigger words](TRAINING.md#trigger-words) ·
 [captioning a dataset](CAPTIONING.md)
 

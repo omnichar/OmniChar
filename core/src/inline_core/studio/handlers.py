@@ -300,6 +300,7 @@ def register_studio_handlers(
     reg("moodboard:addCaption", lambda x, y: mb.add_caption(conn(), x, y))
     reg("moodboard:addTrainer", lambda x, y: mb.add_trainer(conn(), x, y))
     reg("moodboard:addFinetune", lambda x, y: mb.add_finetune(conn(), x, y))
+    reg("moodboard:addLokrTrainer", lambda x, y: mb.add_lokr_trainer(conn(), x, y))
     reg("moodboard:addExtractLora", lambda x, y: mb.add_extract_lora(conn(), x, y))
     reg("moodboard:addLossGraph", lambda x, y: mb.add_loss_graph(conn(), x, y))
     reg("moodboard:addLogTail", lambda x, y: mb.add_log_tail(conn(), x, y))

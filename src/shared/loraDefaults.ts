@@ -1,10 +1,18 @@
 /** Mirrors Core's `studio/training_store.LORA_ARCH_DEFAULTS`, so the Adjust panel shows what a run trains with. */
-import type { TrainingArch, TrainingBaseMode } from './types'
+import type { TrainingArch, TrainingBaseMode, TrainingType } from './types'
 
 export const SHARED_LORA_STEPS = 1500
 export const SHARED_LORA_RATE = 1e-4
 export const SHARED_LORA_RESOLUTION = 1024
 export const SHARED_CLIP_SECONDS = 1
+/** Mirrors Core's `LOKR_DEFAULTS`: 5e-5, measured on Kara across seven image models. */
+export const SHARED_LOKR_RATE = 5e-5
+export const SHARED_LOKR_FACTOR = 8
+/** Core's `kron.settings` bounds: rank 0 is a full-matrix second factor. */
+export const LOKR_RANK_MAX = 128
+export const LOKR_ALPHA_MAX = 1024
+/** The rank the low-rank toggle starts at. */
+export const LOKR_LOW_RANK = 16
 
 export type LoraArchDefaults = {
   steps: number
@@ -28,9 +36,26 @@ export const LORA_ARCH_DEFAULTS: Readonly<Record<string, Partial<LoraArchDefault
   'ltx-2-5': MOTION_DEFAULTS,
 }
 
+/** Mirrors Core's `LOKR_ARCH_DEFAULTS`, laid over the LoRA row for a LoKr run. */
+export const LOKR_ARCH_DEFAULTS: Readonly<Record<string, Partial<LoraArchDefaults>>> = {
+  flux1: { steps: 1000 },
+  'krea2:raw': { steps: 2000, learningRate: 1e-4 },
+}
+
 /** A LoRA's starting steps, rate, aspect buckets, resolution and clip length on one architecture and base. */
-export function loraDefaultsFor(arch: TrainingArch, baseMode?: TrainingBaseMode): LoraArchDefaults {
+export function loraDefaultsFor(
+  arch: TrainingArch,
+  baseMode?: TrainingBaseMode,
+  trainingType?: TrainingType,
+): LoraArchDefaults {
   const own = (baseMode && LORA_ARCH_DEFAULTS[`${arch}:${baseMode}`]) ?? LORA_ARCH_DEFAULTS[arch]
+  const lokr =
+    trainingType === 'lokr'
+      ? {
+          learningRate: SHARED_LOKR_RATE,
+          ...((baseMode && LOKR_ARCH_DEFAULTS[`${arch}:${baseMode}`]) ?? LOKR_ARCH_DEFAULTS[arch]),
+        }
+      : {}
   return {
     steps: SHARED_LORA_STEPS,
     learningRate: SHARED_LORA_RATE,
@@ -38,5 +63,6 @@ export function loraDefaultsFor(arch: TrainingArch, baseMode?: TrainingBaseMode)
     resolution: SHARED_LORA_RESOLUTION,
     clipSeconds: SHARED_CLIP_SECONDS,
     ...own,
+    ...lokr,
   }
 }

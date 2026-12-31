@@ -1,8 +1,8 @@
 /** Hyperparameter defaults per training node type, shared by the nodes and the Adjust sidebar. */
 import type { TrainingArch, TrainingBaseMode, TrainingHyperparams } from '@shared/types'
 import { FULL_DEFAULTS } from '@shared/trainingVram'
-import { TRAIN_FULL_NODE, trainingTypeFor } from '@shared/trainingNodes'
-import { loraDefaultsFor } from '@shared/loraDefaults'
+import { TRAIN_FULL_NODE, TRAIN_LOKR_NODE, trainingTypeFor } from '@shared/trainingNodes'
+import { SHARED_LOKR_FACTOR, SHARED_LOKR_RATE, loraDefaultsFor } from '@shared/loraDefaults'
 
 export const LORA_DEFAULTS: TrainingHyperparams = {
   arch: 'z-image',
@@ -37,8 +37,17 @@ export const FINETUNE_DEFAULTS: TrainingHyperparams = {
   ...FULL_DEFAULTS,
 }
 
+export const LOKR_DEFAULTS: TrainingHyperparams = {
+  ...LORA_DEFAULTS,
+  trainingType: 'lokr',
+  learningRate: SHARED_LOKR_RATE,
+  lokrFactor: SHARED_LOKR_FACTOR,
+  lokrRank: 0,
+}
+
 export function defaultsFor(itemType: string): TrainingHyperparams {
-  return itemType === TRAIN_FULL_NODE ? FINETUNE_DEFAULTS : LORA_DEFAULTS
+  if (itemType === TRAIN_FULL_NODE) return FINETUNE_DEFAULTS
+  return itemType === TRAIN_LOKR_NODE ? LOKR_DEFAULTS : LORA_DEFAULTS
 }
 
 /** Stored settings over the node's defaults, with the type pinned to the node, so a stale `full` on a LoRA node cannot run full. */
@@ -47,12 +56,17 @@ export function hyperparamsFor(
   stored: Partial<TrainingHyperparams> | undefined,
 ): TrainingHyperparams {
   const base = defaultsFor(itemType)
+  const kind = trainingTypeFor(itemType)
   // A stored arch without its own steps or rate starts from that arch's LoRA defaults.
   const arch =
-    trainingTypeFor(itemType) === 'full'
+    kind === 'full'
       ? {}
-      : loraDefaultsFor(stored?.arch ?? base.arch ?? 'z-image', stored?.baseMode ?? base.baseMode)
-  return { ...base, ...arch, ...(stored ?? {}), trainingType: trainingTypeFor(itemType) }
+      : loraDefaultsFor(
+          stored?.arch ?? base.arch ?? 'z-image',
+          stored?.baseMode ?? base.baseMode,
+          kind,
+        )
+  return { ...base, ...arch, ...(stored ?? {}), trainingType: kind }
 }
 
 /** On a LoRA model or base switch, settings left at the old defaults move to the new ones; changed values stay. */
@@ -61,8 +75,8 @@ export function switchedLoraDefaults(
   next: TrainingArch,
   nextBase?: TrainingBaseMode,
 ): Partial<TrainingHyperparams> {
-  const was = loraDefaultsFor(current.arch ?? 'z-image', current.baseMode)
-  const now = loraDefaultsFor(next, nextBase)
+  const was = loraDefaultsFor(current.arch ?? 'z-image', current.baseMode, current.trainingType)
+  const now = loraDefaultsFor(next, nextBase, current.trainingType)
   return {
     ...(current.steps === was.steps ? { steps: now.steps } : {}),
     ...(current.learningRate === was.learningRate ? { learningRate: now.learningRate } : {}),

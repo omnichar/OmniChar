@@ -7,15 +7,20 @@ from collections.abc import Callable, Sequence
 from . import arch as archs
 
 LORA = "lora"
+LOKR = "lokr"
 FULL = "full"
 #: The canvas and graph node types of the fine-tune pair, named once for every Core caller.
 TRAIN_FULL = "train/full"
 TRAIN_EXTRACT = "train/extract_lora"
+TRAIN_LORA = "train/lora"
+TRAIN_LOKR = "train/lokr"
+#: Every node that starts a training run, in the order the add-node menu lists them.
+TRAINER_NODES = (TRAIN_LORA, TRAIN_LOKR, TRAIN_FULL)
 
 
 def training_type(node_type: str) -> str:
     """The mode a training node runs in, decided by its type and never by its saved settings."""
-    return FULL if node_type == TRAIN_FULL else LORA
+    return {TRAIN_FULL: FULL, TRAIN_LOKR: LOKR}.get(node_type, LORA)
 SCOPES = ("blocks", "all")
 
 # Measured at 1024px (TRAINING.md): MOSS and Ideogram on an L40S, Krea 2 on an A100 80GB.

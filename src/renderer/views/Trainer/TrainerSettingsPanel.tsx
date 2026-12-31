@@ -36,6 +36,7 @@ import { NumberField } from './NumberField'
 import { loraDefaultsFor } from '@shared/loraDefaults'
 import { hyperparamsFor, switchedLoraDefaults } from './trainingDefaults'
 import { FullFinetuneFields } from './FullFinetuneFields'
+import { LokrFields } from './LokrFields'
 import { ExtractLoraSettings } from './ExtractLoraSettings'
 import { TrainingLikenessFields } from './TrainingLikenessFields'
 import { TrainingScheduleFields } from './TrainingScheduleFields'
@@ -168,6 +169,8 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
     setHp((current) => ({ ...current, [key]: value }))
 
   const full = hp.trainingType === 'full'
+  const lokr = hp.trainingType === 'lokr'
+  const adapter = lokr ? 'LoKr' : 'LoRA'
   const archs = full ? ARCHS.filter((a) => FULL_ARCHS.includes(a.value)) : ARCHS
   const bases = full
     ? BASES[arch].filter((b) => (FULL_BASES[arch] ?? []).includes(b.value))
@@ -260,7 +263,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       )}
 
       <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
-        {full ? 'Output model name' : 'Output LoRA name'}
+        {full ? 'Output model name' : `Output ${adapter} name`}
         <input
           value={hp.outputName ?? ''}
           placeholder="auto (from the run name)"
@@ -288,6 +291,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       </label>
 
       {full && <FullFinetuneFields hp={hp} set={set} block={vramBlock} />}
+      {lokr && <LokrFields hp={hp} set={set} />}
 
       <label className="flex flex-col gap-1 text-[11px] text-zinc-400">
         Base
@@ -481,7 +485,7 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        {!full && (
+        {!full && !lokr && (
           <>
             <NumberField label="Rank" value={hp.rank} onChange={(v) => set('rank', v)} />
             <NumberField label="Alpha" value={hp.alpha} onChange={(v) => set('alpha', v)} />
@@ -522,9 +526,9 @@ export function TrainerSettingsPanel({ itemId }: { itemId: string }): React.JSX.
             className="mt-0.5 accent-emerald-500"
           />
           <span className="flex flex-col gap-0.5">
-            <span className="text-zinc-200">Keep a LoRA at every checkpoint</span>
+            <span className="text-zinc-200">Keep a {adapter} at every checkpoint</span>
             <span className="text-zinc-500">
-              Saves a usable LoRA at each save point, so you can pick the step before a run
+              Saves a usable {adapter} at each save point, so you can pick the step before a run
               overtrains. A stopped run always keeps one, whatever this is set to.
             </span>
           </span>

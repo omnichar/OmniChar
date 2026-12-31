@@ -14,7 +14,7 @@ import time
 import uuid
 from typing import Any
 
-from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL
+from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL, TRAIN_LOKR
 from . import frames as fr
 
 _ITEM_COLUMNS = (
@@ -269,6 +269,13 @@ def add_trainer(conn: sqlite3.Connection, x: float, y: float) -> dict[str, Any]:
         conn, item_type=TRAIN_LORA, x=x, y=y, width=420, height=340,
         # `runId` is persisted so the node rebinds to its run after a reload and can still Resume.
         data={"datasetId": None, "runId": None, "hyperparams": {}},
+    )
+
+
+def add_lokr_trainer(conn: sqlite3.Connection, x: float, y: float) -> dict[str, Any]:
+    return _insert_item(
+        conn, item_type=TRAIN_LOKR, x=x, y=y, width=420, height=340,
+        data={"datasetId": None, "runId": None, "hyperparams": {"trainingType": "lokr"}},
     )
 
 

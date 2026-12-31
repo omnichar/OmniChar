@@ -86,9 +86,11 @@ def test_peft_adapter_keys_are_fuser_compatible() -> None:
     """A trained LoRA is saved as a PEFT state dict; its keys must be exactly what the fuser groups
     + matches, or the LoRA would load with 'unmatched key' and never apply."""
     stem = "base_model.model.transformer_blocks.0.attn.to_q"
-    state = {f"{stem}.lora_A.weight": object(), f"{stem}.lora_B.weight": object()}
+    import torch
 
-    pairs, _alphas = lora._group(state)
+    state = {f"{stem}.lora_A.weight": torch.zeros(4, 8), f"{stem}.lora_B.weight": torch.zeros(8, 4)}
+
+    pairs = lora._terms(state, "test")
     assert list(pairs) == [stem]  # down/up recognized and paired
 
     # The fuser strips the PEFT `base_model.model.` prefix, yielding the real module path.

@@ -1,9 +1,10 @@
-/** The body Train LoRA and Fine-tune Model share; the bound `runId` persists so a reload can Resume. */
-import { TRAIN_FULL_NODE, TRAIN_LORA_NODE } from '@shared/trainingNodes'
+/** The body every trainer node shares; the bound `runId` persists so a reload can Resume. */
+import { TRAIN_FULL_NODE, TRAIN_LOKR_NODE, TRAIN_LORA_NODE } from '@shared/trainingNodes'
 import { useEffect, useMemo } from 'react'
 import { PortHandle } from '../../Moodboard/nodes/PortHandle'
 import { topStyle } from '../../Moodboard/nodes/nodeSize'
-import type { TrainingRun } from '@shared/types'
+import type { TrainingHyperparams, TrainingRun } from '@shared/types'
+import { SHARED_LOKR_FACTOR } from '@shared/loraDefaults'
 import { useTrainingStore } from '../../../store/trainingStore'
 import { useGenerationStore } from '../../../store/generationStore'
 import { useCoreNodesStore } from '../../../store/coreNodesStore'
@@ -28,7 +29,7 @@ export interface TrainingJobProps {
   id: string
   selected: boolean
   /** The node's own type, which is what declares the base checkpoint it needs. */
-  nodeType: typeof TRAIN_LORA_NODE | typeof TRAIN_FULL_NODE
+  nodeType: typeof TRAIN_LORA_NODE | typeof TRAIN_LOKR_NODE | typeof TRAIN_FULL_NODE
   title: string
   icon: React.JSX.Element
 }
@@ -155,7 +156,7 @@ export function TrainingJobNode({
       <NodeBadgeRow dragNodeId={id}>
         <NodeBadge icon={icon}>{title}</NodeBadge>
         <NodeBadge tone="info" accent={busy ? 'text-emerald-400' : undefined}>
-          {full ? `full · ${hp.fullScope ?? 'blocks'}` : `rank ${hp.rank}`}
+          {badgeText(hp)}
         </NodeBadge>
         {(modelsMissing || download) && (
           <button
@@ -237,7 +238,13 @@ export function TrainingJobNode({
           style={topStyle(0)}
         />
       ) : (
-        <PortHandle id={LORA_HANDLE} label="LoRA" kind="lora" side="output" style={topStyle(0)} />
+        <PortHandle
+          id={LORA_HANDLE}
+          label={hp.trainingType === 'lokr' ? 'LoKr' : 'LoRA'}
+          kind="lora"
+          side="output"
+          style={topStyle(0)}
+        />
       )}
       <PortHandle
         id={METRICS_HANDLE}
@@ -248,4 +255,12 @@ export function TrainingJobNode({
       />
     </>
   )
+}
+
+/** What the run trains, at a glance: the scope, the factor or the rank. */
+function badgeText(hp: TrainingHyperparams): string {
+  if (hp.trainingType === 'full') return `full · ${hp.fullScope ?? 'blocks'}`
+  if (hp.trainingType !== 'lokr') return `rank ${hp.rank}`
+  const rank = hp.lokrRank ?? 0
+  return `factor ${hp.lokrFactor ?? SHARED_LOKR_FACTOR}${rank ? ` · rank ${rank}` : ''}`
 }

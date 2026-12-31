@@ -299,6 +299,7 @@ export const IpcChannels = {
     addCaption: 'moodboard:addCaption',
     addTrainer: 'moodboard:addTrainer',
     addFinetune: 'moodboard:addFinetune',
+    addLokrTrainer: 'moodboard:addLokrTrainer',
     addExtractLora: 'moodboard:addExtractLora',
     addLossGraph: 'moodboard:addLossGraph',
     addLogTail: 'moodboard:addLogTail',
@@ -875,6 +876,8 @@ export interface InlineStudioApi {
     addTrainer(x: number, y: number): Promise<Result<MoodboardItem>>
     /** Run a full fine-tune of a base model (run/stop/resume). */
     addFinetune(x: number, y: number): Promise<Result<MoodboardItem>>
+    /** Run a LoKr training job (run/stop/resume). */
+    addLokrTrainer(x: number, y: number): Promise<Result<MoodboardItem>>
     /** Distil a wired fine-tune into a LoRA. */
     addExtractLora(x: number, y: number): Promise<Result<MoodboardItem>>
     /** Plot a run's loss curve. */

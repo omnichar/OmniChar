@@ -20,6 +20,7 @@ from inline_core.models.training.runner import (
     Dataset,
     LoadDatasetRunner,
     TrainingBridge,
+    TrainLokrRunner,
     TrainLoraRunner,
 )
 from inline_core.runtime.context import CancelToken, ExecutionContext
@@ -222,6 +223,25 @@ def test_train_lora_runs_as_lora_whatever_its_saved_settings_say() -> None:
         node, {"dataset": [Dataset(id="d1", name="Maya")]}, ctx
     )
     assert service.started == [("d1", {"trainingType": "lora"})]
+
+
+def test_train_lokr_runs_as_lokr_whatever_its_saved_settings_say() -> None:
+    service = FakeTraining()
+    ctx, _ = _ctx()
+    stale = {"hyperparams": {"trainingType": "lora", "lokrFactor": 16}}
+    node = Node(id="n", type="train/lokr", params=stale, inputs={})
+    TrainLokrRunner(TrainingBridge(service)).run(
+        node, {"dataset": [Dataset(id="d1", name="Maya")]}, ctx
+    )
+    assert service.started == [("d1", {"trainingType": "lokr", "lokrFactor": 16})]
+
+
+def test_a_lokr_node_on_the_canvas_builds_a_lokr_graph_node(conn: sqlite3.Connection) -> None:
+    node = mb.add_lokr_trainer(conn, 0, 0)
+    graph, _ = build_workflow_graph(conn, Path("/tmp"), node["id"], lambda _t, _p: False)
+    built = next(n for n in graph["nodes"] if n["id"] == node["id"])
+    assert built["type"] == "train/lokr"
+    assert built["params"]["hyperparams"]["trainingType"] == "lokr"
 
 
 def test_train_lora_blocks_until_the_run_finishes_and_returns_the_adapter() -> None:

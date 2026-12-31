@@ -36,6 +36,9 @@ _DEFAULT_HYPERPARAMS: dict[str, Any] = {
     "saveSnapshots": False,
     "gpuIds": [],
     "trainingType": "lora",
+    # Fizgig's and LyCORIS' starting point; rank 0 trains the second factor as a full matrix.
+    "lokrFactor": 8,
+    "lokrRank": 0,
     "fullScope": "blocks",
     "extractRank": 64,
     "warmupSteps": 100,
@@ -71,13 +74,26 @@ FULL_DEFAULTS: dict[str, Any] = {"learningRate": 1e-5, "steps": 2000, "resolutio
 FULL_LEARNING_RATES: dict[str, float] = {"ideogram-4.6": 2e-6}
 
 
+#: 5e-5 held Kara likeness flat from 1000 to 1500 steps on Qwen (2026-12-30).
+LOKR_DEFAULTS: dict[str, Any] = {"learningRate": 5e-5}
+# Kara: FLUX.1 peaks by 1000 steps; Krea 2 RAW at 1e-4 reaches 0.62 at 2000 (LoRA 0.59).
+LOKR_ARCH_DEFAULTS: dict[str, dict[str, Any]] = {
+    "flux1": {"steps": 1000},
+    "krea2:raw": {"steps": 2000, "learningRate": 1e-4},
+}
+
+
 def merged_hyperparams(hyperparams: dict[str, Any]) -> dict[str, Any]:
     """The defaults under what the caller sent, with the full fine-tune ones for a full run."""
-    full = str(hyperparams.get("trainingType") or "lora") == "full"
-    if not full:
+    kind = str(hyperparams.get("trainingType") or "lora")
+    if kind != "full":
         arch = str(hyperparams.get("arch") or _DEFAULT_HYPERPARAMS["arch"])
         base = str(hyperparams.get("baseMode") or _DEFAULT_HYPERPARAMS["baseMode"])
-        merged = {**_DEFAULT_HYPERPARAMS, **lora_arch_defaults(arch, base), **hyperparams}
+        own = LOKR_ARCH_DEFAULTS.get(f"{arch}:{base}", LOKR_ARCH_DEFAULTS.get(arch, {}))
+        lokr = {**LOKR_DEFAULTS, **own} if kind == "lokr" else {}
+        merged = {
+            **_DEFAULT_HYPERPARAMS, **lora_arch_defaults(arch, base), **lokr, **hyperparams
+        }
         return likeness_defaults.apply(str(merged["arch"]), merged)
     rate = FULL_LEARNING_RATES.get(str(hyperparams.get("arch")), FULL_DEFAULTS["learningRate"])
     return {**_DEFAULT_HYPERPARAMS, **FULL_DEFAULTS, "learningRate": rate, **hyperparams}

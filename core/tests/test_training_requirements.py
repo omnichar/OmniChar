@@ -19,7 +19,7 @@ def _files(arch: str, base_mode: str = "") -> list[tuple[str, str]]:
 
 
 def test_it_answers_for_both_training_nodes() -> None:
-    assert TRAINING_NODES == ("train/lora", "train/full")
+    assert TRAINING_NODES == ("train/lora", "train/lokr", "train/full")
 
 
 def test_krea2_follows_the_base_the_settings_picked() -> None:

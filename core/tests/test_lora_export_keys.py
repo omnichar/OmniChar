@@ -43,3 +43,16 @@ def test_exported_keys_are_ones_comfyui_loads(key: str) -> None:
     out = archs.exported(archs.ARCHS[key], state)
     assert f"{expected}.lora_A.weight" in out
     assert all(k.startswith(("diffusion_model.", "transformer.")) for k in out)
+
+
+@pytest.mark.parametrize("key", sorted(CASES))
+def test_exported_lokr_keys_land_where_the_lora_ones_do(key: str) -> None:
+    module, expected = CASES[key]
+    state = {
+        f"{module}.lokr_w1": torch.ones(2, 2),
+        f"{module}.lokr_w2": torch.ones(4, 4),
+        f"{module}.alpha": torch.tensor(1.0),
+    }
+    out = archs.exported(archs.ARCHS[key], state)
+    assert f"{expected}.lokr_w1" in out and f"{expected}.lokr_w2" in out
+    assert all(k.startswith(("diffusion_model.", "transformer.")) for k in out)

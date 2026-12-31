@@ -19,13 +19,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL, training_type
+from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL, TRAINER_NODES, training_type
 from . import frames as fr
 from . import moodboard as mb
 from .assets import AUDIO_SUFFIXES
 
 #: Item types whose input edges the outer pass resolves. Everything else is a frozen source.
-_WIRED_TYPES = ("core", "train/caption", "train/lora", TRAIN_FULL)
+_WIRED_TYPES = ("core", "train/caption", *TRAINER_NODES)
 
 
 def _source_output_port(
@@ -158,7 +158,7 @@ def _item_to_node(
                 "captioner": data.get("captioner") or "",
             },
         }
-    if item["type"] in ("train/lora", TRAIN_FULL):
+    if item["type"] in TRAINER_NODES:
         mode = {"trainingType": training_type(item["type"])}
         return {
             "id": item["id"],

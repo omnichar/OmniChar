@@ -95,3 +95,52 @@ def test_an_optimizer_state_loads_without_unpickling_code(tmp_path: Path) -> Non
     torch.save(optimizer.state_dict(), tmp_path / "optimizer.pt")
     loaded = torch.load(tmp_path / "optimizer.pt", weights_only=True)
     assert loaded["state"][0]["step"] == 1
+
+
+def _lokr(modules: list[str]) -> Any:
+    from inline_core.training import lokr
+
+    model = _Tiny()
+    lokr.inject(model, modules, {"lokrFactor": 2, "lokrRank": 0})
+    with torch.no_grad():
+        for p in lokr.state_dict(model).values():
+            p.copy_(torch.randn_like(p))
+    return model
+
+
+def test_a_lokr_snapshot_and_checkpoint_load_back(tmp_path: Path) -> None:
+    from inline_core.training import lokr
+
+    source = _lokr(["to_q", "to_k"])
+    path = tmp_path / "step-000500.safetensors"
+    trainer._save_lora(source, str(path), alpha=4, arch=_arch())
+    target = _lokr(["to_q", "to_k"])
+    trainer._load_init_lora(_Accelerator(), target, path, _arch())
+    want, got = lokr.state_dict(source), lokr.state_dict(target)
+    assert all(torch.allclose(want[k], got[k]) for k in want)
+
+    class _Main(_Accelerator):
+        def wait_for_everyone(self) -> None:
+            return None
+
+    optimizer = torch.optim.AdamW(list(lokr.state_dict(source).values()), lr=1e-4)
+    trainer._save_checkpoint(_Main(), source, optimizer, tmp_path, 7)
+    fresh = _lokr(["to_q", "to_k"])
+    again = torch.optim.AdamW(list(lokr.state_dict(fresh).values()), lr=1e-4)
+    assert trainer._load_checkpoint(_Main(), fresh, again, tmp_path) == 7
+    assert all(torch.equal(want[k], lokr.state_dict(fresh)[k]) for k in want)
+
+
+def test_a_lora_snapshot_cannot_start_a_lokr(tmp_path: Path) -> None:
+    path = tmp_path / "lora.safetensors"
+    trainer._save_lora(_lora(["to_q", "to_k"]), str(path), alpha=4, arch=_arch())
+    with pytest.raises(ValueError, match="LoKr"):
+        trainer._load_init_lora(_Accelerator(), _lokr(["to_q", "to_k"]), path, _arch())
+
+
+def test_lokr_metadata_names_the_adapter_for_other_tools() -> None:
+    from inline_core.training import lokr
+
+    meta = lokr.metadata({"trainingType": "lokr", "lokrFactor": 8})
+    assert meta["inline_adapter"] == "lokr" and meta["ss_network_module"] == "lycoris.kohya"
+    assert '"algo": "lokr"' in meta["ss_network_args"]

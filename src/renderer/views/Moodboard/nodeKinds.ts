@@ -1,5 +1,5 @@
 /** The Add-menu node kinds, and how each one reaches a renderer. */
-import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE, TRAIN_LOKR_NODE } from '@shared/trainingNodes'
 
 export const ADD_NODE_KINDS = [
   'load',
@@ -12,6 +12,7 @@ export const ADD_NODE_KINDS = [
   'train/dataset',
   'train/caption',
   'train/lora',
+  TRAIN_LOKR_NODE,
   TRAIN_FULL_NODE,
   EXTRACT_LORA_NODE,
   'train/loss',
@@ -44,6 +45,7 @@ export const BY_ID_TYPES: ReadonlySet<string> = new Set([
   'train/dataset',
   'train/caption',
   'train/lora',
+  TRAIN_LOKR_NODE,
   TRAIN_FULL_NODE,
   EXTRACT_LORA_NODE,
   'train/loss',

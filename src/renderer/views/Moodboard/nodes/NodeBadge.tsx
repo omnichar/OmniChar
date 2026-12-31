@@ -355,6 +355,16 @@ export function WandIcon({ className }: { className?: string }): React.JSX.Eleme
   )
 }
 
+/** Grid - the Train LoKr node: a Kronecker product is a grid of scaled copies of one block. */
+export function GridIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <Icon className={className}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 12h18M12 3v18" />
+    </Icon>
+  )
+}
+
 /** Target - the Fine-tune Model node, which dials a whole base model in. */
 export function TargetIcon({ className }: { className?: string }): React.JSX.Element {
   return (

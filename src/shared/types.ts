@@ -160,6 +160,8 @@ export type MoodboardItemType =
   | 'train/caption'
   /** Runs a LoRA training job (run/stop/resume, live steps + logs). */
   | 'train/lora'
+  /** Runs a LoKr training job: the same run surface, a Kronecker adapter instead of a low-rank one. */
+  | 'train/lokr'
   /** Fine-tunes every transformer weight of a base model; same run surface as `train/lora`. */
   | 'train/full'
   /** Distils a wired fine-tune into a LoRA by SVD of the weight difference. */
@@ -868,8 +870,8 @@ export interface CaptionerModel {
   repo: string
 }
 
-/** `full` trains every transformer weight and writes a new base model instead of an adapter. */
-export type TrainingType = 'lora' | 'full'
+/** `lokr` trains a Kronecker adapter; `full` trains every transformer weight and writes a new base model. */
+export type TrainingType = 'lora' | 'lokr' | 'full'
 
 /** `blocks` keeps embeddings and norms frozen, which is steadier on a small dataset. */
 export type TrainingFullScope = 'blocks' | 'all'
@@ -907,6 +909,10 @@ export interface TrainingHyperparams {
   /** Keep a usable LoRA at every checkpoint, not just at the end. Off by default: each one is a
    *  full adapter, so a long run costs real disk. */
   saveSnapshots?: boolean
+  /** LoKr only: the Kronecker factor, 2 to 64, or -1 for the most balanced split. Defaults to 8. */
+  lokrFactor?: number
+  /** LoKr only: low-rank size of the second factor, 0 to train it as a full matrix. Defaults to 0. */
+  lokrRank?: number
   /** LoRA rank (dim). */
   rank: number
   /** LoRA alpha; defaults to `rank`. */

@@ -56,4 +56,17 @@ describe('LoRA defaults per architecture', () => {
       expect(loraDefaultsFor(arch)).toMatchObject({ resolution: 512, clipSeconds: 3, steps: 1500 })
     }
   })
+
+  it('trains a Krea 2 RAW LoKr at 1e-4 for 2,000 steps and leaves Turbo on the shared rate', () => {
+    expect(loraDefaultsFor('krea2', 'raw', 'lokr')).toMatchObject({
+      steps: 2000,
+      learningRate: 1e-4,
+    })
+    expect(loraDefaultsFor('krea2', 'turbo_adapter', 'lokr')).toMatchObject({
+      steps: 1000,
+      learningRate: 5e-5,
+    })
+    expect(loraDefaultsFor('krea2', 'raw', 'lora').learningRate).toBe(1e-4)
+    expect(loraDefaultsFor('flux1', 'raw', 'lokr').steps).toBe(1000)
+  })
 })

@@ -594,6 +594,10 @@ class Training:
     def start(self, dataset_id: str, hyperparams: dict[str, Any]) -> dict[str, Any]:
         if self._gpu_guard is not None and self._gpu_guard():
             raise RuntimeError("A checkpoint review is using the GPU. Start once it finishes.")
+        if str(hyperparams.get("trainingType") or "") == "lokr":
+            from ..models import kron
+
+            kron.settings(hyperparams)
         dataset = ts.get_dataset(self._conn(), dataset_id)
         run = ts.create_run(self._conn(), dataset_id, dataset["name"], hyperparams)
         self._pin(run["id"], run["name"])

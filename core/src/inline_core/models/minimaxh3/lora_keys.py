@@ -24,8 +24,9 @@ from __future__ import annotations
 from typing import Any
 
 from ...errors import ComponentError
+from .. import kron
 from ..keymap import RowLayout, deinterleave_rows, interleave_rows
-from ..lora import split_key
+from ..lora import emit, split_key
 from .keys import HEAD_DIM, SOURCE_LAYOUTS
 
 #: Reference stem -> ours, for the block Linears an adapter can attach to. The norms in
@@ -71,6 +72,9 @@ def export_reference(state: dict[str, Any], *, target: str = "comfy-org") -> dic
         prefix, index, tail = parsed
         block = f"{prefix[0]}{index}."
         if tail in _QKV_PARTS:
+            if kron.is_lokr(grouped[stem]):
+                # A Kronecker product has no fused form, and ComfyUI has no q/k/v slices for H3.
+                raise ComponentError(f"{stem} is a LoKR, and H3 cannot export one on q, k or v.")
             # Only q drives the fuse; k and v come with it and are skipped when their turn comes.
             if tail == _QKV_PARTS[0]:
                 fused = _fuse_qkv(f"{prefix[1]}{index}.", grouped, layout)
@@ -174,12 +178,14 @@ def _group(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def _emit(out: dict[str, Any], name: str, tensors: dict[str, Any]) -> None:
-    for role, suffix in (("down", "lora_A.weight"), ("up", "lora_B.weight"), ("alpha", "alpha")):
-        if role in tensors:
-            out[f"{name}.{suffix}" if role != "alpha" else f"{name}.alpha"] = tensors[role]
+    emit(out, name, tensors)
 
 
 def _with_swapped_up(tensors: dict[str, Any]) -> dict[str, Any]:
+    if kron.is_lokr(tensors):
+        # Output rows of kron(w1, w2) follow w1's rows, so the halves swap on w1 alone.
+        folded = kron.whole(tensors, "MiniMax H3 fc1")
+        return {**folded, "lokr_w1": kron.swap_halves(folded["lokr_w1"], "MiniMax H3 fc1")}
     return {**tensors, "up": _swap_halves(tensors["up"])}
 
 
@@ -210,8 +216,10 @@ def _split_qkv(
     block: str, tensors: dict[str, Any], layout: RowLayout
 ) -> dict[str, dict[str, Any]]:
     """The fused adapter back to three, each keeping the shared ``lora_A``."""
-    up = tensors["up"]
     parts = len(_QKV_PARTS)
+    if kron.is_lokr(tensors):
+        return _split_qkv_lokr(block, tensors, layout)
+    up = tensors["up"]
     if up.shape[0] % parts:
         raise ComponentError(f"{block}{_QKV} has {up.shape[0]} rows, not a multiple of {parts}.")
     if layout is RowLayout.INTERLEAVED:
@@ -224,6 +232,22 @@ def _split_qkv(
             split["alpha"] = alpha
         out[f"{block}{part}"] = split
     return out
+
+
+def _split_qkv_lokr(
+    block: str, tensors: dict[str, Any], layout: RowLayout
+) -> dict[str, dict[str, Any]]:
+    """A fused-qkv LoKR as three, exact only when each third is whole rows of ``w1``."""
+    if layout is RowLayout.INTERLEAVED:
+        raise ComponentError(
+            f"{block}{_QKV} is a LoKR on the interleaved layout, which cannot be split exactly."
+        )
+    folded = kron.whole(tensors, f"{block}{_QKV}")
+    pieces = kron.row_parts(folded["lokr_w1"], folded["lokr_w2"], len(_QKV_PARTS), block + _QKV)
+    return {
+        f"{block}{part}": {"lokr_w1": w1, "lokr_w2": w2}
+        for part, (w1, w2) in zip(_QKV_PARTS, pieces, strict=True)
+    }
 
 
 def _swap_halves(tensor: Any) -> Any:

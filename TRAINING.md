@@ -12,7 +12,7 @@ canvas, see [Train a LoRA in the README](README.md#train-a-lora). For one short 
 [Training on clips](#training-on-clips) · [Install](#install) · [Control LoRAs](#control-loras) ·
 [**Benchmark results**](#benchmark-results) ·
 [Dataset and adapter options](#dataset-and-adapter-options) · [Base precision](#base-precision) ·
-[**Full fine-tune**](#full-fine-tune)
+[**LoKr**](#lokr) · [**Full fine-tune**](#full-fine-tune)
 
 ## The graph
 
@@ -439,6 +439,55 @@ The setting appears for Krea 2, FLUX.1 and FLUX.2, but it only pays off on Krea 
 To keep the peak down, the VAE and text encoder are loaded first, used to cache latents and captions, then freed before the transformer loads, so the two never stack. Which half then owns the peak depends on the model: for Z-Image and Krea 2 it is the transformer, for FLUX.2 klein it is the caching pass. If you do hit an out-of-memory error, lower the training resolution before changing anything else.
 
 **The LoRA weights train in fp32 on every model, whatever the base precision.** Before 1.3.50, PEFT created them in the base's bf16, which keeps about three significant digits, so most of a late Adam step at 1e-4 rounded to nothing and the LoRA stopped settling on an identity. Holding them in fp32 lets those late steps land. The saved file was already fp32, so its size and the tools that load it are unchanged. The `loraDtype` hyperparameter (`fp32`, or `bf16` for the old behaviour) is there for A/B runs.
+
+## LoKr
+
+A LoKr is a [LyCORIS](https://github.com/KohakuBlueleaf/LyCORIS) adapter: each layer's change is the
+Kronecker product of two small matrices, `kron(w1, w2)`, instead of a LoRA's two thin ones. For a
+3072x3072 layer at factor 8 it trains an 8x8 block and a 384x384 block, 147,520 weights, about what
+a rank-24 LoRA holds on that layer. LyCORIS recommends it when a LoRA does not learn a subject well
+enough. [Fizgig](https://github.com/shootthesound/Fizgig) ships it with factor 8 and learning rate
+5e-5, and those are the defaults here. One page per model:
+[training-guides/lokr/](training-guides/lokr/README.md).
+
+Add **Train LoKr** from the Add node menu's Training section, directly below Train LoRA. It is the
+same run surface: a dataset in, Start, Stop and Resume, the live log and loss, snapshots, and a
+result in `models/loras/` that a Load LoRA node picks up. All nine architectures train one, on the
+same base precisions the LoRA trainer offers (bf16, int8 ConvRot, NF4). The two factors train in
+fp32.
+
+| Setting                | Default | What it does                                                                                                                                           |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Factor                 | 8       | 4 is the largest adapter, closest to a full fine-tune; 8 is recommended; 16 is the smallest. The panel shows what it resolves to on a 3072-wide layer. |
+| Low-rank second factor | Off     | On splits the large block into a low-rank pair, with its own **Rank** (1 to 128, default 16) and **Alpha**: a smaller file and a weaker adapter.       |
+| Learning rate          | 5e-5    | Against 1e-4 for a LoRA; 1e-4 for 2,000 steps on Krea 2 RAW.                                                                                           |
+| Steps                  | 1,000   | Held on the seven image models with Kara; 2,000 on Krea 2 RAW. Z-Image was still improving at 1,000 (per-model pages in `training-guides/lokr/`).      |
+
+Rank and Alpha are replaced by the settings above; every other LoRA setting works the same, from
+scope, caption dropout and aspect buckets to the LR schedule, clip length, control pairs (LTX-2.5,
+Ideogram 4.6, Qwen-Image 2.1), and face detail share and EMA (Ideogram 4.6, Qwen-Image 2.1).
+
+- **Targets.** The same layers as the model's LoRA, with two notes. MiniMax H3's LoKr skips
+  attention q, k and v, because H3 stores them fused and ComfyUI has no per-part mapping for a
+  Kronecker adapter on them. Ideogram 4.6 trains its fused qkv layer as it does for a LoRA.
+- **The file.** Standard LyCORIS keys (`lokr_w1`, `lokr_w2`, or `lokr_w2_a` and `lokr_w2_b` when
+  low-rank, plus `alpha`) under the same key prefix as that model's LoRA export, so it loads in the
+  same loader slot. The scale is folded into the weights, so every loader applies the same strength.
+  The metadata carries `ss_network_module=lycoris.kohya`, the factor and the rank.
+- **Cost.** Fizgig puts it at about 20% more time per step than a LoRA. Ours trains at a LoRA's
+  speed (Qwen-Image 2.1: 2.17 against 2.35 seconds a step; Krea 2: 9.56 against 9.68), because the
+  Kronecker product runs in the activation dtype while the factors stay fp32. Peak VRAM was within
+  half a gigabyte of the LoRA's. The file at factor 8 is 2.6 to 3.2 times a rank-16 LoRA (297 to
+  621 MB across the image models); the low-rank second factor at rank 16 makes it about 20 MB.
+- **Likeness.** On Kara (41 images), at 1,000 steps: Qwen-Image 2.1 0.77 against 0.72 for a rank-16
+  LoRA; Klein 9B 0.72, MOSS-Image 0.71, Ideogram 4.6 0.69, FLUX.1 0.68 (0.71 at 500), Z-Image 0.60
+  and Krea 2 0.45, both still rising (Krea 2 at 1e-4 for 2,000 steps: 0.62). Rank-16 LoRAs at their own default, 1e-4, scored Z-Image 0.67,
+  Klein 9B 0.74, MOSS-Image 0.65, Ideogram 4.6 0.75, FLUX.1 0.78 and Krea 2 0.59, so the LoKr leads
+  on Qwen-Image 2.1 and MOSS-Image and trails on the rest.
+- **Where it loads.** ComfyUI's stock LoRA loader patches every layer on all seven image models,
+  MiniMax H3 and LTX-2.5, so SwarmUI does too. diffusers 0.39 does not load our Z-Image
+  LoKr, and Forge is not tested. Pick a LoRA when file size or the widest app compatibility matters
+  most.
 
 ## Full fine-tune
 

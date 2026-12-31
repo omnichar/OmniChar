@@ -56,8 +56,11 @@ def _save_checkpoint(
     accelerator.wait_for_everyone()
     if not accelerator.is_main_process:
         return
+    from . import lokr
+
     model = accelerator.unwrap_model(transformer)
-    adapter = {k: v.detach().to("cpu") for k, v in get_peft_model_state_dict(model).items()}
+    raw = lokr.state_dict(model) if lokr.present(model) else get_peft_model_state_dict(model)
+    adapter = {k: v.detach().to("cpu").contiguous() for k, v in raw.items()}
     save_file(adapter, str(ckpt_dir / "adapter.safetensors"))
     torch.save(optimizer.state_dict(), ckpt_dir / "optimizer.pt")
     rng: dict[str, Any] = {"cpu": torch.get_rng_state()}
@@ -74,8 +77,14 @@ def _load_checkpoint(accelerator: Any, transformer: Any, optimizer: Any, resume_
     from peft import set_peft_model_state_dict
     from safetensors.torch import load_file
 
+    from . import lokr
+
     model = accelerator.unwrap_model(transformer)
-    set_peft_model_state_dict(model, load_file(str(resume_from / "adapter.safetensors")))
+    state = load_file(str(resume_from / "adapter.safetensors"))
+    if lokr.present(model):
+        lokr.load_state_dict(model, state)
+    else:
+        set_peft_model_state_dict(model, state)
     # weights_only: a resume state can arrive from outside this pod, and a full unpickle runs code.
     optimizer.load_state_dict(torch.load(resume_from / "optimizer.pt", weights_only=True))
     if (resume_from / "rng.pt").is_file():
@@ -118,12 +127,20 @@ def _load_init_lora(
     from peft import set_peft_model_state_dict
     from safetensors.torch import load_file
 
+    from . import lokr
+
     if not warm_startable(arch):
         raise ValueError(f"{arch.key} can only continue from its last checkpoint, not a snapshot.")
     loaded = cast(dict[str, Any], load_file(str(path)))
     prefix: str = arch.export_prefix
-    state = {k.removeprefix(prefix): v for k, v in loaded.items() if not k.endswith(".alpha")}
     model = accelerator.unwrap_model(transformer)
+    is_lokr_file = any(".lokr_w" in k for k in loaded)
+    if lokr.present(model) != is_lokr_file:
+        raise ValueError("A LoKr run continues only from a LoKr, and a LoRA run from a LoRA.")
+    if is_lokr_file:
+        lokr.load_exported(model, loaded, prefix)
+        return
+    state = {k.removeprefix(prefix): v for k, v in loaded.items() if not k.endswith(".alpha")}
     result: Any = set_peft_model_state_dict(model, state)
     unexpected: list[str] = list(getattr(result, "unexpected_keys", None) or [])
     if unexpected:
@@ -143,6 +160,11 @@ def _resume_step(ckpt_dir: Path) -> int:
 def _provenance(manifest: dict[str, Any], arch: archs.TrainingArch, alpha: int) -> dict[str, str]:
     """What this adapter was trained against, as safetensors metadata (strings only)."""
     hp = manifest.get("hyperparams") or {}
+    extra: dict[str, str] = {}
+    if is_lokr(hp):
+        from . import lokr
+
+        extra = lokr.metadata(hp)
     return {
         "inline_arch": str(arch.key),
         "inline_base": str(models.base_name(manifest["modelsDir"], arch.key, manifest["baseMode"])),
@@ -153,7 +175,12 @@ def _provenance(manifest: dict[str, Any], arch: archs.TrainingArch, alpha: int) 
         "inline_scope": str(hp.get("loraScope", "")),
         **_trigger(manifest),
         **_licence(arch.key),
+        **extra,
     }
+
+
+def is_lokr(hp: dict[str, Any]) -> bool:
+    return str(hp.get("trainingType") or "") == "lokr"
 
 
 def _trigger(manifest: dict[str, Any]) -> dict[str, str]:
@@ -196,12 +223,17 @@ def _save_lora(
     from peft import get_peft_model_state_dict
     from safetensors.torch import save_file
 
-    state: dict[str, Any] = {
-        k: v.detach().to("cpu", dtype=torch.float32).contiguous()
-        for k, v in get_peft_model_state_dict(transformer).items()
-    }
-    for key in [k for k in state if k.endswith(".lora_A.weight")]:
-        state[f"{key[: -len('.lora_A.weight')]}.alpha"] = torch.tensor(float(alpha))
+    from . import lokr
+
+    if lokr.present(transformer):
+        state: dict[str, Any] = lokr.export_state(transformer)
+    else:
+        state = {
+            k: v.detach().to("cpu", dtype=torch.float32).contiguous()
+            for k, v in get_peft_model_state_dict(transformer).items()
+        }
+        for key in [k for k in state if k.endswith(".lora_A.weight")]:
+            state[f"{key[: -len('.lora_A.weight')]}.alpha"] = torch.tensor(float(alpha))
     state = archs.exported(arch, state)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     # An adapter that cannot say which base it trained on loads onto the wrong one and degrades
@@ -288,10 +320,61 @@ def _to_device(item: dict[str, Any], device: Any, dtype: Any) -> dict[str, Any]:
     }
 
 
+def _inject_lora(
+    transformer: Any, arch: archs.TrainingArch, hp: dict[str, Any], quant: Any, alpha: int
+) -> None:
+    from peft import LoraConfig
+
+    from ..device.policy import Quantization
+
+    config = LoraConfig(
+        r=int(hp["rank"]),
+        lora_alpha=alpha,
+        lora_dropout=0.0,
+        # The mode shapes the dataset and the forward pass, not the Linears: both LTX modes adapt
+        # the video branch, because that is the only branch the forward pass runs.
+        target_modules=archs.target_modules(
+            arch,
+            str(hp.get("loraScope") or "full"),
+            str(hp.get("trainingMode") or archs.MODE_CLIP),
+        ),
+    )
+    if quant is Quantization.INT8:
+        from . import int8_lora
+
+        int8_lora.register(config)
+    # ``add_adapter`` is diffusers' PeftAdapterMixin, which every arch loaded through diffusers
+    # carries. LTX's transformer is a plain nn.Module from its own loader and has no such method,
+    # so it takes peft's model-agnostic injection instead. Both leave the adapter where
+    # ``get_peft_model_state_dict`` finds it, which is what ``_save_lora`` reads.
+    if hasattr(transformer, "add_adapter"):
+        transformer.add_adapter(config)
+    else:
+        from peft import inject_adapter_in_model
+
+        inject_adapter_in_model(config, transformer)
+        for name, param in transformer.named_parameters():
+            param.requires_grad = "lora_" in name
+
+
+def _inject_lokr(
+    transformer: Any, arch: archs.TrainingArch, hp: dict[str, Any], dtype: Any
+) -> None:
+    """Our own LoKr layers, which wrap int8, NF4 and plain Linears alike, unlike PEFT's LoKr."""
+    from . import lokr
+
+    targets = archs.lokr_target_modules(
+        arch, str(hp.get("loraScope") or "full"), str(hp.get("trainingMode") or archs.MODE_CLIP)
+    )
+    # bf16 here is the same opt-in as a LoRA's ``loraDtype``; fp32 is what the factors are built in.
+    keep = dtype if str(hp.get("loraDtype") or "fp32") == "bf16" else None
+    wrapped = lokr.inject(transformer, targets, hp, keep)
+    print(f"LoKr: {len(wrapped)} layers", flush=True)
+
+
 def train(manifest: dict[str, Any]) -> str | None:
     import torch
     from accelerate import Accelerator
-    from peft import LoraConfig
 
     from ..device.policy import Quantization
 
@@ -379,35 +462,11 @@ def train(manifest: dict[str, Any]) -> str | None:
     # flow, so it looks fine, but it is not the path peft tests and merging would be wrong.
     if quant is Quantization.NF4:
         transformer.is_loaded_in_4bit = True
-    lora_alpha = int(hp.get("alpha") or hp["rank"])
-    config = LoraConfig(
-        r=int(hp["rank"]),
-        lora_alpha=lora_alpha,
-        lora_dropout=0.0,
-        # The mode shapes the dataset and the forward pass, not the Linears: both LTX modes adapt
-        # the video branch, because that is the only branch the forward pass runs.
-        target_modules=archs.target_modules(
-            arch,
-            str(hp.get("loraScope") or "full"),
-            str(hp.get("trainingMode") or archs.MODE_CLIP),
-        ),
-    )
-    if quant is Quantization.INT8:
-        from . import int8_lora
-
-        int8_lora.register(config)
-    # ``add_adapter`` is diffusers' PeftAdapterMixin, which every arch loaded through diffusers
-    # carries. LTX's transformer is a plain nn.Module from its own loader and has no such method,
-    # so it takes peft's model-agnostic injection instead. Both leave the adapter where
-    # ``get_peft_model_state_dict`` finds it, which is what ``_save_lora`` reads.
-    if hasattr(transformer, "add_adapter"):
-        transformer.add_adapter(config)
+    lora_alpha = int(hp.get("alpha") or hp.get("rank") or 1)
+    if is_lokr(hp):
+        _inject_lokr(transformer, arch, hp, dtype)
     else:
-        from peft import inject_adapter_in_model
-
-        inject_adapter_in_model(config, transformer)
-        for name, param in transformer.named_parameters():
-            param.requires_grad = "lora_" in name
+        _inject_lora(transformer, arch, hp, quant, lora_alpha)
     # Two spellings. diffusers exposes ``enable_gradient_checkpointing()``; LTX's own transformer
     # names it ``set_gradient_checkpointing(enable)``. Matching only the first meant LTX was the one
     # arch training without checkpointing at all - silently, because the guard just skipped it.

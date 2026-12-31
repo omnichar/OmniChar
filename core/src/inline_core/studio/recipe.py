@@ -15,7 +15,7 @@ import sqlite3
 from collections import Counter
 from typing import Any
 
-from ..training.full_vram import TRAIN_EXTRACT, TRAIN_FULL
+from ..training.full_vram import TRAIN_EXTRACT, TRAINER_NODES
 from . import frames as fr
 from . import moodboard as mb
 from .graph_build import _upstream_closure
@@ -198,7 +198,7 @@ def _clean_data(item: dict[str, Any], wired: frozenset[str] = frozenset()) -> di
         return {"promptText": data.get("promptText") or ""}
     # Training nodes keep their settings, never their bindings: a dataset and a run are rows in
     # this project's database, so they name nothing in the project the recipe lands in.
-    if kind in ("train/lora", TRAIN_FULL):
+    if kind in TRAINER_NODES:
         hyperparams = data.get("hyperparams") or {}
         # The base checkpoint follows the architecture, and no param on the node names the file, so
         # without this a published training graph asked the reader to work out a 26 GB download.

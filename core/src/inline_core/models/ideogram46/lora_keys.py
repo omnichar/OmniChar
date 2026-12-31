@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from ...errors import ComponentError
-from ..lora import split_key
+from .. import kron
+from ..lora import emit, split_key
 
 _QKV_PARTS = ("attention.to_q", "attention.to_k", "attention.to_v")
 _RENAMES = {"attention.to_out.0": "attention.o"}
@@ -44,9 +45,7 @@ def _group(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def _emit(out: dict[str, Any], stem: str, tensors: dict[str, Any]) -> None:
-    for role, suffix in (("down", "lora_A.weight"), ("up", "lora_B.weight"), ("alpha", "alpha")):
-        if role in tensors:
-            out[f"{stem}.{suffix}"] = tensors[role]
+    emit(out, stem, tensors)
 
 
 def _fuse(block: str, parts: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -54,6 +53,9 @@ def _fuse(block: str, parts: dict[str, dict[str, Any]]) -> dict[str, Any]:
     import torch
 
     present = [parts[p] for p in _QKV_PARTS if p in parts]
+    if any(kron.is_lokr(p) for p in present):
+        # A sum of Kronecker products is not one, so split q/k/v LoKRs have no fused form.
+        raise ComponentError(f"{block}attention has a LoKR on split q/k/v, which cannot fuse.")
     if any("down" not in p or "up" not in p for p in present):
         raise ComponentError(f"{block}attention has a q/k/v adapter without both halves.")
     template = present[0]

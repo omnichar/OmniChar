@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from .. import config
+from . import kron
 from . import lora as lora_module
 
 if TYPE_CHECKING:
@@ -26,6 +27,8 @@ Reshaped = Callable[[str], bool]
 _STATE = "_inline_live_lora"
 _TERMS = "_inline_lora_terms"
 _SCALES = "_inline_lora_scales"
+#: Per slot, whether its two buffers are LoKR factors rather than a down/up pair.
+_KRONS = "_inline_lora_krons"
 _HOOK = "_inline_lora_hook"
 _DOWN = "_inline_lora_down_"
 _UP = "_inline_lora_up_"
@@ -134,7 +137,7 @@ def detach(model: Any) -> None:
         for buffer, _ in list(module.named_buffers(recurse=False)):
             if buffer.startswith((_DOWN, _UP)):
                 delattr(module, buffer)
-        for attr in (_HOOK, _SCALES, _TERMS):
+        for attr in (_HOOK, _SCALES, _TERMS, _KRONS):
             delattr(module, attr)
     delattr(model, _STATE)
 
@@ -171,11 +174,14 @@ def blockers(
             continue
         for plan in plans:
             for down, up, _ in plan.get(name, ()):
-                ok = (
-                    isinstance(down, torch.Tensor) and isinstance(up, torch.Tensor)
-                    and down.dim() == 2 and up.dim() == 2 and up.shape[1] == down.shape[0]
-                    and (down.shape[1], up.shape[0]) == dims
-                )
+                if isinstance(down, kron.Kron):
+                    ok = kron.shape_of(down.w1, down.w2) == (dims[1], dims[0])
+                else:
+                    ok = (
+                        isinstance(down, torch.Tensor) and isinstance(up, torch.Tensor)
+                        and down.dim() == 2 and up.dim() == 2 and up.shape[1] == down.shape[0]
+                        and (down.shape[1], up.shape[0]) == dims
+                    )
                 if not ok and name not in out:
                     out.append(name)
     return out
@@ -194,6 +200,7 @@ def _install(
             if not hasattr(module, _TERMS):
                 setattr(module, _TERMS, [])
                 setattr(module, _SCALES, [])
+                setattr(module, _KRONS, [])
                 setattr(module, _HOOK, module.register_forward_hook(_forward, with_kwargs=True))
                 touched.append(name)
             for down, up, unit in deltas:
@@ -208,9 +215,15 @@ def _add_term(module: Any, index: int, down: Any, up: Any, unit: float, strength
     # Follows the weight where the policy put it; a meta weight (accelerate offload) has no home.
     device = anchor.device if anchor is not None and not anchor.is_meta else down.device
     slot = len(getattr(module, _SCALES))
+    is_kron = isinstance(down, kron.Kron)
+    if is_kron:
+        # Factors stay fp32: they are small, and the Kronecker product amplifies rounding.
+        down, up = down.w1.float(), down.w2.float()
+        dtype = None
     # Non-persistent buffers: ``.to()`` and model offload carry them, and no state_dict sees them.
     module.register_buffer(f"{_DOWN}{slot}", down.to(device, dtype or down.dtype), persistent=False)
     module.register_buffer(f"{_UP}{slot}", up.to(device, dtype or up.dtype), persistent=False)
+    getattr(module, _KRONS).append(is_kron)
     getattr(module, _TERMS).append((index, unit))
     getattr(module, _SCALES).append(unit * strength)
 
@@ -229,6 +242,7 @@ def _forward(module: Any, args: tuple[Any, ...], kwargs: dict[str, Any], output:
 
     x: torch.Tensor = args[0] if args else kwargs["input"]
     out: torch.Tensor = output
+    krons: list[bool] = getattr(module, _KRONS)
     for slot, scale in enumerate(getattr(module, _SCALES)):
         if not scale:
             continue
@@ -237,7 +251,10 @@ def _forward(module: Any, args: tuple[Any, ...], kwargs: dict[str, Any], output:
         # Group offload with streams moves only the tensors it saw at install, so this one may lag.
         if down.device != x.device:
             down, up = down.to(x.device, non_blocking=True), up.to(x.device, non_blocking=True)
-        delta = F.linear(F.linear(x.to(down.dtype), down), up)
+        if krons[slot]:
+            delta = kron.apply(x.to(down.dtype), down, up)
+        else:
+            delta = F.linear(F.linear(x.to(down.dtype), down), up)
         out = out + (delta * scale).to(out.dtype)
     return out
 

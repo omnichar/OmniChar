@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..lora import split_key
+from .. import kron
+from ..lora import emit, split_key
 
 _FUSED = "img_mlp.gate_up"
 #: Gate rows come first in ComfyUI's fused projection, as diffusers' own converter splits them.
@@ -29,6 +30,12 @@ def adapt(state: dict[str, Any]) -> dict[str, Any]:
             stem = stem.removeprefix(wrapper)
         fused.setdefault(stem, {})[role] = value
     for stem, tensors in fused.items():
+        if kron.is_lokr(tensors):
+            folded = kron.whole(tensors, stem)
+            halves = kron.row_parts(folded["lokr_w1"], folded["lokr_w2"], len(_PARTS), stem)
+            for part, (w1, w2) in zip(_PARTS, halves, strict=True):
+                emit(out, stem.replace(_FUSED, part), {"lokr_w1": w1, "lokr_w2": w2})
+            continue
         up = tensors.get("up")
         halves = up.chunk(2, dim=0) if up is not None else (None, None)
         for part, half in zip(_PARTS, halves, strict=True):

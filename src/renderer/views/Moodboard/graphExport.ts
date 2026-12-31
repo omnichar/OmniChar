@@ -5,7 +5,12 @@
  * can be dropped straight back onto the canvas and rebuilt by `lib/recipeGraph.buildGraphFromRecipe`
  * with no importer of its own. Entirely client-side: the board is already in the store.
  */
-import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
+import {
+  EXTRACT_LORA_NODE,
+  TRAIN_FULL_NODE,
+  TRAIN_LOKR_NODE,
+  isTrainerNode,
+} from '@shared/trainingNodes'
 import type { MoodboardConnector, MoodboardItem } from '@shared/types'
 import { RECIPE_VERSION } from '../../lib/pngRecipe'
 import type {
@@ -40,6 +45,7 @@ const REBUILDABLE = new Set([
   'train/dataset',
   'train/caption',
   'train/lora',
+  TRAIN_LOKR_NODE,
   TRAIN_FULL_NODE,
   EXTRACT_LORA_NODE,
   'train/loss',
@@ -90,6 +96,7 @@ function cleanData(item: MoodboardItem): Record<string, unknown> {
     // Training nodes keep their settings, never their bindings: a dataset and a run are rows in
     // this project's database, so they name nothing in the project the recipe lands in.
     case 'train/lora':
+    case TRAIN_LOKR_NODE:
     case TRAIN_FULL_NODE:
       return { hyperparams: data.hyperparams ?? {} }
     case EXTRACT_LORA_NODE:
@@ -243,7 +250,7 @@ export async function graphRecipe(itemId: string): Promise<Recipe> {
   const registry = useModelRegistryStore.getState().entries
   await Promise.all(
     items
-      .filter((i) => i.type === 'train/lora' || i.type === TRAIN_FULL_NODE)
+      .filter((i) => isTrainerNode(i.type))
       .map(async (i) => {
         const res = await studio().models.requirements(i.type, i.data as Record<string, unknown>)
         if (!res.ok) return

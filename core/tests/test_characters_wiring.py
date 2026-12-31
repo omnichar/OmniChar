@@ -197,6 +197,19 @@ def test_the_runner_appends_character_refs_after_the_wired_ones(
     assert "short brown hair" in applied.prefix
 
 
+def test_ideogram_numbers_character_refs_after_the_wired_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cloud rewrites @1 to Image 1 by upload order, so a character never takes the first slots."""
+    ideogram = pytest.importorskip("inline_core.models.ideogram46.character")
+    _install_character(tmp_path, monkeypatch, refs=2)
+
+    applied = ideogram.apply_character({"character": [_wired("Ada.char")]}, wired=2)
+    assert applied is not None
+    assert len(applied.refs) == 2
+    assert applied.prefix.startswith("Images 3 and 4 show Ada")
+
+
 def test_the_runner_applies_nothing_when_no_character_is_picked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

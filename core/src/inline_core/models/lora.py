@@ -20,6 +20,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from ..errors import ComponentError
+from . import kron
 
 if TYPE_CHECKING:
     from ..graph.loader_runners import LoraRef
@@ -39,7 +40,7 @@ _UP = ("lora_up.weight", "lora_B.weight", "lora_B.default.weight")
 _PREFIXES = ("diffusion_model.", "transformer.", "lora_unet_", "lora_te_", "base_model.model.")
 
 
-#: model module path -> the (down, up, scale) deltas to add there, in fuse order.
+#: module path -> (down, up, scale) deltas in fuse order; a LoKR term is (``kron.Kron``, None).
 LoraPlan = dict[str, list[tuple[Any, Any, float]]]
 
 
@@ -85,7 +86,13 @@ def apply_plan(module: Any, plan: LoraPlan, prefix: str = "") -> None:
         with torch.no_grad():
             for down, up, scale in deltas:
                 # A ComfyUI int8 layer: codes cannot absorb a delta, and its ``weight`` is a copy.
-                if hasattr(child, "add_adapter"):
+                if isinstance(down, kron.Kron):
+                    _check_kron(name, child, down)
+                    if hasattr(child, "add_kron_adapter"):
+                        child.add_kron_adapter(down.w1, down.w2, scale)
+                    else:
+                        _add_kron(child.weight, down, scale)
+                elif hasattr(child, "add_adapter"):
                     child.add_adapter(down, up, scale)
                 else:
                     _add_delta(child.weight, up, down, scale)
@@ -108,18 +115,19 @@ def _plan_one(
 
     if translate is not None:
         state = translate(state)
-    pairs, alphas = _group(state)
+    pairs = _terms(state, path)
     if not pairs:
-        raise ComponentError(f"LoRA {path!r} contains no recognisable lora_down/lora_up pairs.")
+        raise ComponentError(
+            f"LoRA {path!r} contains no recognisable lora_down/lora_up pairs or LoKR factors."
+        )
 
     unmatched: list[str] = []
-    for stem, (down, up) in sorted(pairs.items()):
+    for stem, (down, up, unit) in sorted(pairs.items()):
         target = _match_name(stem, names, alias)
         if target is None:
             unmatched.append(stem)
             continue
-        scale = strength * _alpha_scale(alphas.get(stem), down.shape[0])
-        plan.setdefault(target, []).append((down, up, scale))
+        plan.setdefault(target, []).append((down, up, strength * unit))
 
     if unmatched:
         sample = ", ".join(unmatched[:3])
@@ -164,6 +172,44 @@ def _accumulate(weight: Any, up: Any, down: Any, scale: float, device: Any) -> N
         target[start:stop].add_((rows[start:stop] @ cols).to(weight.dtype) * scale)
 
 
+def _check_kron(name: str, module: Any, term: kron.Kron) -> None:
+    """A LoKR delta must be the layer's own shape; a broadcast would corrupt it without raising."""
+    want = (getattr(module, "out_features", None), getattr(module, "in_features", None))
+    if None in want:
+        raise ComponentError(f"LoKR layer {name} targets a module that is not a Linear.")
+    if kron.shape_of(term.w1, term.w2) != want:
+        raise ComponentError(
+            f"LoKR layer {name} is {kron.shape_of(term.w1, term.w2)}, but the model's is {want}."
+        )
+
+
+def _add_kron(weight: Any, term: kron.Kron, scale: float) -> None:
+    """Fuse ``scale * kron(w1, w2)`` into ``weight`` a slice of rows at a time."""
+    import torch
+
+    try:
+        _accumulate_kron(weight, term, scale, weight.device)
+    except torch.cuda.OutOfMemoryError:
+        _accumulate_kron(weight, term, scale, "cpu")
+
+
+def _accumulate_kron(weight: Any, term: kron.Kron, scale: float, device: Any) -> None:
+    import torch
+
+    w1 = term.w1.to(device, dtype=torch.float32)
+    w2 = term.w2.to(device, dtype=torch.float32)
+    out_rows, cols = kron.shape_of(w1, w2)
+    target = weight.view(out_rows, cols) if weight.is_contiguous() else None
+    step = max(1, _DELTA_CHUNK_BYTES // max(1, cols * 4))
+    for start in range(0, out_rows, step):
+        stop = min(out_rows, start + step)
+        block = (kron.rows(w1, w2, start, stop) * scale).to(weight.dtype)
+        if target is not None:
+            target[start:stop].add_(block)
+        else:
+            weight[start:stop].add_(block.reshape(weight[start:stop].shape))
+
+
 def _fuse_dtype(tensor: Any) -> Any:
     import torch
 
@@ -179,10 +225,13 @@ def _alpha_scale(alpha: Any, rank: int) -> float:
 
 
 def split_key(key: str) -> tuple[str, str] | None:
-    """``…to_q.lora_A.weight`` to ``("…to_q", "down")``. None for anything that is not a LoRA key.
+    """``…to_q.lora_A.weight`` to ``("…to_q", "down")``; LoKR keys keep their own role name.
 
     Public so a per-arch key translator groups by exactly the suffixes the fuser recognises: a
     convention known to one and not the other would drop tensors silently."""
+    for role in (*kron.LOKR_ROLES, *kron.UNSUPPORTED_ROLES):
+        if key.endswith("." + role):
+            return key[: -len(role) - 1], role
     for suffix in _DOWN:
         if key.endswith("." + suffix):
             return key[: -len(suffix) - 1], "down"
@@ -194,13 +243,32 @@ def split_key(key: str) -> tuple[str, str] | None:
     return None
 
 
-def _group(state: dict[str, Any]) -> tuple[dict[str, tuple[Any, Any]], dict[str, Any]]:
+_EMIT_SUFFIXES = {"down": "lora_A.weight", "up": "lora_B.weight", "alpha": "alpha"}
+
+
+def emit(out: dict[str, Any], stem: str, tensors: dict[str, Any]) -> None:
+    """Write one module's grouped tensors back as keys; the inverse of grouping by ``split_key``."""
+    for role, value in tensors.items():
+        out[f"{stem}.{_EMIT_SUFFIXES.get(role, role)}"] = value
+
+
+def _terms(state: dict[str, Any], path: str) -> dict[str, tuple[Any, Any, float]]:
+    """``stem -> (down, up, unit scale)``; a LoKR stem gives ``(Kron, None, scale)``."""
     parts: dict[str, dict[str, Any]] = {}
     for key, value in state.items():
         if (split := split_key(key)) is not None:
             parts.setdefault(split[0], {})[split[1]] = value
-    pairs = {k: (v["down"], v["up"]) for k, v in parts.items() if "down" in v and "up" in v}
-    return pairs, {k: v["alpha"] for k, v in parts.items() if "alpha" in v}
+    out: dict[str, tuple[Any, Any, float]] = {}
+    for stem, tensors in parts.items():
+        if any(kron.is_lokr_role(role) or role in kron.UNSUPPORTED_ROLES for role in tensors):
+            if "down" in tensors or "up" in tensors:
+                raise ComponentError(f"LoRA {path!r} mixes LoRA and LoKR tensors on {stem}.")
+            w1, w2, scale = kron.compose(tensors, f"LoKR {path!r} layer {stem}")
+            out[stem] = (kron.Kron(w1, w2), None, scale)
+        elif "down" in tensors and "up" in tensors:
+            down = tensors["down"]
+            out[stem] = (down, tensors["up"], _alpha_scale(tensors.get("alpha"), down.shape[0]))
+    return out
 
 
 def _linear_module_names(model: Any) -> dict[str, None]:

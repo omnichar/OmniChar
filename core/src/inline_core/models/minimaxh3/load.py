@@ -20,6 +20,7 @@ from typing import Any
 import torch
 
 from ...errors import ComponentError
+from .. import kron
 from .. import lora as lora_module
 from ..checkpoint import CheckpointReader
 from ..comfy_int8 import SCALE_SUFFIX, Int8Spec, int8_layers_of
@@ -282,7 +283,12 @@ def _measure_strength(
     reference = weight.detach().to(torch.float32)
     delta = None
     for down, up, scale in plan[path]:
-        step = up.to(reference.device, torch.float32) @ down.to(reference.device, torch.float32)
+        if isinstance(down, kron.Kron):
+            if kron.shape_of(down.w1, down.w2) != tuple(reference.shape[:2]):
+                return
+            step = kron.dense(down.w1, down.w2).to(reference.device)
+        else:
+            step = up.to(reference.device, torch.float32) @ down.to(reference.device, torch.float32)
         delta = step * scale if delta is None else delta + step * scale
     norm = float(reference.norm())
     if delta is None or not norm:

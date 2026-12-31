@@ -10,7 +10,7 @@
  * Positioning mirrors MoodboardPanel's "Connect to…" menu (container-relative left/top).
  */
 
-import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE } from '@shared/trainingNodes'
+import { EXTRACT_LORA_NODE, TRAIN_FULL_NODE, TRAIN_LOKR_NODE } from '@shared/trainingNodes'
 import { useState } from 'react'
 
 import { useMenuPlacement } from './useMenuPlacement'
@@ -28,6 +28,7 @@ import {
   TargetIcon,
   TerminalIcon,
   WandIcon,
+  GridIcon,
 } from './nodes/NodeBadge'
 
 import type { AddNodeKind } from './nodeKinds'
@@ -68,6 +69,7 @@ const ENTRIES: Entry[] = [
   { kind: 'train/dataset', label: 'Load Dataset', icon: <LayersIcon />, category: TRAINING },
   { kind: 'train/caption', label: 'Caption', icon: <CaptionGlyph />, category: TRAINING },
   { kind: 'train/lora', label: 'Train LoRA', icon: <WandIcon />, category: TRAINING },
+  { kind: TRAIN_LOKR_NODE, label: 'Train LoKr', icon: <GridIcon />, category: TRAINING },
   { kind: TRAIN_FULL_NODE, label: 'Fine-tune Model', icon: <TargetIcon />, category: TRAINING },
   { kind: EXTRACT_LORA_NODE, label: 'Extract LoRA', icon: <FunnelIcon />, category: TRAINING },
   {

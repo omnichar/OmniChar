@@ -220,6 +220,8 @@ class TrainingArch:
     #: Per-mode overrides of ``target_modules``, for an arch whose training shapes reach different
     #: Linears. Absent means every mode adapts the same set.
     mode_target_modules: dict[str, list[str]] | None = None
+    #: Targets a LoKr leaves out, for a layer whose exported form has no Kronecker equivalent.
+    lokr_excluded: tuple[str, ...] = ()
 
 
 #: For an arch trained under its ComfyUI checkpoint's own module names.
@@ -678,6 +680,8 @@ ARCHS: dict[str, TrainingArch] = {
         key=MINIMAX_H3,
         export_keys=_h3_export_keys,
         target_modules=_MINIMAX_H3_TARGETS,
+        # H3 exports q/k/v fused and ComfyUI has no per-part slices for it to load a LoKr onto.
+        lokr_excluded=("to_q", "to_k", "to_v"),
         # Same shift expression as Z-Image, at the scheduler's video shift of 12.0.
         sigma=_zimage_sigma,
         # Z-Image's convention, opposite to Krea 2 and FLUX.2, and pinned against the vendored
@@ -724,6 +728,16 @@ def get(key: str | None) -> TrainingArch:
     if arch is None:
         raise RuntimeError(f"Unknown training architecture {key!r}.")
     return arch
+
+
+def lokr_target_modules(
+    arch: TrainingArch, scope: str | None, mode: str | None = None
+) -> list[str]:
+    """``target_modules`` less what this arch's LoKr cannot export."""
+    kept = [m for m in target_modules(arch, scope, mode) if m not in arch.lokr_excluded]
+    if not kept:
+        raise RuntimeError(f"{arch.key} has no layers a LoKr can train at this scope.")
+    return kept
 
 
 def target_modules(arch: TrainingArch, scope: str | None, mode: str | None = None) -> list[str]:

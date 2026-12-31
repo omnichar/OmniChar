@@ -23,7 +23,7 @@ from ...graph.runners import NodeResult, NodeRunner
 from ...graph.schema import Node, PortKind
 from ...runtime.context import ExecutionContext
 from ...runtime.progress import Phase
-from ...training.full_vram import LORA
+from ...training.full_vram import LOKR, LORA, TRAIN_LOKR
 from ..pipeline_runtime import progress_event
 
 logger = logging.getLogger("inline_core.training")
@@ -113,6 +113,23 @@ TRAIN_LORA = NodeDescriptor(
 )
 
 
+TRAIN_LOKR_NODE = NodeDescriptor(
+    type=TRAIN_LOKR,
+    title="Train LoKR",
+    category="Training",
+    icon="wand",
+    output_kind=None,
+    hidden=True,
+    inputs=(Port("dataset", "Dataset", PortKind.DATASET, required=True),),
+    # A LoKR rides the same LoRA port: every loader and stack takes either file.
+    outputs=(
+        Port("lora", "LoKR", PortKind.LORA),
+        Port("metrics", "Graph", PortKind.METRICS),
+    ),
+    params=(),
+)
+
+
 def register_training_nodes(
     registry: Any, training: Any, on_bound: Callable[[str, str], None] | None = None
 ) -> TrainingBridge:
@@ -121,6 +138,7 @@ def register_training_nodes(
     registry.register(LOAD_DATASET, LoadDatasetRunner(bridge))
     registry.register(CAPTION, CaptionRunner(bridge))
     registry.register(TRAIN_LORA, TrainLoraRunner(bridge))
+    registry.register(TRAIN_LOKR_NODE, TrainLokrRunner(bridge))
     from .full_runner import register_full_nodes
 
     register_full_nodes(registry, bridge)
@@ -175,14 +193,18 @@ class TrainLoraRunner(NodeRunner):
     sequential. Cancelling the graph SIGTERMs the trainer, which flushes a resumable checkpoint.
     """
 
+    training_type = LORA
+    title = "Train LoRA"
+
     def __init__(self, bridge: TrainingBridge) -> None:
         self._bridge = bridge
 
     def run(self, node: Node, inputs: dict[str, list[Any]], ctx: ExecutionContext) -> NodeResult:
         dataset = first_input(inputs.get("dataset"))
         if not isinstance(dataset, Dataset):
-            raise ComponentError("Train LoRA needs a dataset.")
-        hyperparams = {**dict(node.params.get("hyperparams") or {}), "trainingType": LORA}
+            raise ComponentError(f"{self.title} needs a dataset.")
+        saved = dict(node.params.get("hyperparams") or {})
+        hyperparams = {**saved, "trainingType": self.training_type}
         service = self._bridge.training
 
         run = self._bridge.call(service.start, dataset.id, hyperparams)
@@ -241,3 +263,10 @@ def _step_progress(ctx: ExecutionContext, node: Node, state: dict[str, Any]) -> 
         step_count=int(total) if isinstance(total, int) else None,
         status=status,
     )
+
+
+class TrainLokrRunner(TrainLoraRunner):
+    """The same durable run with a LoKR adapter; the node type alone decides which."""
+
+    training_type = LOKR
+    title = "Train LoKR"

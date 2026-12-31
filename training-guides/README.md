@@ -46,6 +46,22 @@ A full fine-tune trains every weight of the base and writes a new model. Three m
 
 Start with the [fine-tuning overview](finetuning/README.md).
 
+## LoKr guides
+
+A LoKr is a LyCORIS adapter that stores each layer's change as a Kronecker product. Pick it when a LoRA is not holding a face or a fine texture. All nine models train one, from the **Train LoKr** node: [what it is and when to pick it](lokr/README.md).
+
+| Model          | Guide                                            |
+| -------------- | ------------------------------------------------ |
+| Z-Image        | [lokr/z-image.md](lokr/z-image.md)               |
+| Krea 2         | [lokr/krea-2.md](lokr/krea-2.md)                 |
+| FLUX.1 dev     | [lokr/flux-1.md](lokr/flux-1.md)                 |
+| FLUX.2 klein   | [lokr/flux-2.md](lokr/flux-2.md)                 |
+| MOSS-Image     | [lokr/moss-image.md](lokr/moss-image.md)         |
+| Ideogram 4.6   | [lokr/ideogram-4-6.md](lokr/ideogram-4-6.md)     |
+| Qwen-Image 2.1 | [lokr/qwen-image-2-1.md](lokr/qwen-image-2-1.md) |
+| MiniMax H3     | [lokr/minimax-h3.md](lokr/minimax-h3.md)         |
+| LTX-2.5        | [lokr/ltx-2-5.md](lokr/ltx-2-5.md)               |
+
 ## How the LoRA guides run
 
 Every guide uses the same Trainer graph: **Load Dataset** into **Train LoRA**, with the settings in the node's Adjust panel. [TRAINING.md](../TRAINING.md) covers the Trainer itself: datasets, checkpoint review, stop and resume, and the full benchmark tables.

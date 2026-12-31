@@ -12,6 +12,7 @@ import torch
 from torch import nn
 
 from ..errors import ComponentError
+from . import kron
 from .comfy_int8 import MARKER_SUFFIX, SCALE_SUFFIX, Int8Spec
 
 #: Most fp32 held while rescaling int32 accumulators, the bound comfy-kitchen chunks by.
@@ -86,6 +87,7 @@ class ComfyInt8Linear(nn.Module):
         )
         #: Strength per live LoRA; codes cannot absorb a fused delta, so each stays an adapter.
         self.adapter_scales: list[float] = []
+        self.kron_scales: list[float] = []
 
     @property
     def weight(self) -> torch.Tensor:
@@ -124,6 +126,14 @@ class ComfyInt8Linear(nn.Module):
         self.register_buffer(f"lora_up_{index}", up, persistent=False)
         self.adapter_scales.append(scale)
 
+    def add_kron_adapter(self, w1: torch.Tensor, w2: torch.Tensor, scale: float) -> None:
+        # Kept in fp32 and applied factored: a dense kron would be the size of the weight itself.
+        index = len(self.kron_scales)
+        device = self.qweight.device
+        self.register_buffer(f"lokr_w1_{index}", w1.to(device, torch.float32), persistent=False)
+        self.register_buffer(f"lokr_w2_{index}", w2.to(device, torch.float32), persistent=False)
+        self.kron_scales.append(scale)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         dtype = x.dtype if x.dtype.is_floating_point else self.compute_dtype
         if self.spec.full_precision or not _has_int_mm(x.device):
@@ -138,6 +148,10 @@ class ComfyInt8Linear(nn.Module):
             down = self.get_buffer(f"lora_down_{index}")
             up = self.get_buffer(f"lora_up_{index}")
             out = out + ((x.to(down.dtype) @ down.T @ up.T) * scale).to(out.dtype)
+        for index, scale in enumerate(self.kron_scales):
+            w1 = self.get_buffer(f"lokr_w1_{index}")
+            w2 = self.get_buffer(f"lokr_w2_{index}")
+            out = out + (kron.apply(x.to(w1.dtype), w1, w2) * scale).to(out.dtype)
         return out
 
     def extra_repr(self) -> str:

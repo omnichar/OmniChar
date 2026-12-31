@@ -6,15 +6,14 @@ layer's change as two thin matrices, a LoKr stores it as the Kronecker product o
 147,520 weights, about what a rank-24 LoRA holds on that layer.
 
 LyCORIS recommends it when a LoRA does not learn a subject well enough.
-[Fizgig](https://github.com/shootthesound/Fizgig) ships it with factor 8 and learning rate 5e-5,
-and Omnichar starts from the same two numbers.
+Omnichar starts it at factor 8 and learning rate 5e-5.
 
 ## When to pick it
 
 - **Pick a LoKr** when a LoRA at a sensible rank is not holding a face or a fine texture.
 - **Pick a LoRA** when file size or the widest app compatibility matters most.
 
-Fizgig puts a LoKr at about 20% more time per step than a LoRA. Ours trains at a LoRA's speed:
+A LoKr trains at a LoRA's speed here:
 2.17 against 2.35 seconds a step on Qwen-Image 2.1, 9.56 against 9.68 on Krea 2, because the
 Kronecker product runs in bf16 while the two factors stay in fp32. At factor 8 the file is 2.6 to 3.2
 times a rank-16 LoRA (436 against 168 MB on Qwen-Image 2.1); the low-rank second factor brings it down
@@ -40,14 +39,14 @@ to about 20 MB.
 
 The Adjust sidebar is the LoRA trainer's, with **Rank** and **Alpha** replaced by these:
 
-| Setting                | Default      | What it does                                                                                                                         |
-| ---------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Factor                 | 8            | Size of the small block. 4 is the largest adapter, closest to a full fine-tune; 8 is recommended; 16 is smallest.                    |
-| Low-rank second factor | Off          | Off trains both blocks in full, as Fizgig does. On splits the large block into a low-rank pair: a smaller file and a weaker adapter. |
-| Rank                   | 16           | Only with the low-rank second factor on. 1 to 128.                                                                                   |
-| Alpha                  | Same as rank | Only with the low-rank second factor on.                                                                                             |
-| Learning rate          | 5e-5         | Against 1e-4 for a LoRA; 1e-4 on Krea 2 RAW (5e-5 is also Ideogram 4.6's LoRA rate).                                                 |
-| Steps                  | 1,000        | Held on the seven image models; 2,000 on Krea 2 RAW. Z-Image was still improving at 1,000; see its page.                             |
+| Setting                | Default      | What it does                                                                                                         |
+| ---------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Factor                 | 8            | Size of the small block. 4 is the largest adapter, closest to a full fine-tune; 8 is recommended; 16 is smallest.    |
+| Low-rank second factor | Off          | Off trains both blocks in full. On splits the large block into a low-rank pair: a smaller file and a weaker adapter. |
+| Rank                   | 16           | Only with the low-rank second factor on. 1 to 128.                                                                   |
+| Alpha                  | Same as rank | Only with the low-rank second factor on.                                                                             |
+| Learning rate          | 5e-5         | Against 1e-4 for a LoRA; 1e-4 on Krea 2 RAW (5e-5 is also Ideogram 4.6's LoRA rate).                                 |
+| Steps                  | 1,000        | Held on the seven image models; 2,000 on Krea 2 RAW. Z-Image was still improving at 1,000; see its page.             |
 
 Under **Factor** the panel shows what it resolves to on a 3072-wide layer, so you see the size
 before you train:

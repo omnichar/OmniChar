@@ -2,10 +2,10 @@
 
 # Omnichar Studio
 
-**Train character LoRAs across models, packaged as one .char.**
+**Train character LoRAs and LoKrs across models, packaged as one .char.**
 
 Build a character once and keep the same face, body, clothes and voice across shots and models.
-Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or with hosted models.
+Generate locally on your own GPU with a built-in LoRA and LoKr trainer, in ComfyUI, or with hosted models.
 
 [**Try it in your browser**](https://cloud.omnichar.org) ·
 [**Install locally**](#install) ·
@@ -50,24 +50,24 @@ Generate locally on your own GPU with a built-in LoRA trainer, in ComfyUI, or wi
 - **[Checkpoint review](TRAINING.md#checkpoint-review)** renders every snapshot side by side & scores the face, so you pick the step before it overcooks.
 - **[Video with sound](#generate)** from MiniMax H3 & LTX-2.5, both trainable on clips.
 - **[ComfyUI & SwarmUI](#comfyui-and-swarmui)** read the same `.char`.
-- **[Omnichar Cloud](#omnichar-cloud)** trains without a GPU, & an MCP server lets Claude drive your characters.
+- **[Omnichar Cloud](https://cloud.omnichar.org)** trains without a GPU, & an MCP server lets Claude drive your characters.
 
 ## Supported models
 
 <!-- The VRAM column mirrors TRAINING.md#benchmark-results and the fine-tune column full_vram.py; change those first. -->
 
-| Model                                                                       | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               | Guide                                      |
-| --------------------------------------------------------------------------- | ----- | -------- | ----------------------- | ------------------------------------------------------------ | ------------------------------------------ |
-| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                   | yes   | yes      | yes, ~8.6GB             | no                                                           | [guide](training-guides/flux-2.md)         |
-| [FLUX.1](https://huggingface.co/black-forest-labs/FLUX.1-dev) dev (4-bit)   | yes   | yes      | yes, ~10.4GB            | no                                                           | [guide](training-guides/flux-1.md)         |
-| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                                 | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       | [guide](training-guides/krea-2.md)         |
-| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)         | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   | [guide](training-guides/moss-image.md)     |
-| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                     | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) | [guide](training-guides/ideogram-4-6.md)   |
-| [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1) (int8 ConvRot) | yes   | yes      | yes, ~11.2GB; 8GB works | no                                                           | [guide](training-guides/qwen-image-2-1.md) |
-| Z-Image Turbo                                                               | yes   | yes      | yes, ~13.4GB            | no                                                           | [guide](training-guides/z-image.md)        |
-| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound)    | yes   | yes      | yes but slowly, ~12.7GB | no                                                           | [guide](training-guides/minimax-h3.md)     |
-| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)         | yes   | yes      | no, wants 48GB          | no                                                           | [guide](training-guides/ltx-2-5.md)        |
-| Hosted models (API Nodes)                                                   | no    | yes      | no GPU needed           | no                                                           | n/a                                        |
+| Model                                                                       | Train | Generate | Trains on a 16GB card   | Full fine-tune                                               | LoKr | Guide                                      |
+| --------------------------------------------------------------------------- | ----- | -------- | ----------------------- | ------------------------------------------------------------ | ---- | ------------------------------------------ |
+| [FLUX.2](https://bfl.ai/blog/flux-2) (klein Base 4B / 9B)                   | yes   | yes      | yes, ~8.6GB             | no                                                           | yes  | [guide](training-guides/flux-2.md)         |
+| [FLUX.1](https://huggingface.co/black-forest-labs/FLUX.1-dev) dev (4-bit)   | yes   | yes      | yes, ~10.4GB            | no                                                           | yes  | [guide](training-guides/flux-1.md)         |
+| [Krea 2](https://www.krea.ai/) (RAW, 4-bit)                                 | yes   | yes      | yes, ~11.9GB            | [yes, 64GB card](training-guides/finetuning/krea-2.md)       | yes  | [guide](training-guides/krea-2.md)         |
+| [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) (int8 ConvRot)         | yes   | yes      | yes, ~6.5GB             | [yes, 24GB card](training-guides/finetuning/moss-image.md)   | yes  | [guide](training-guides/moss-image.md)     |
+| [Ideogram 4.6](https://ideogram.ai/) dev (int8 ConvRot)                     | yes   | yes      | yes, ~11.0GB; 6GB works | [yes, 48GB card](training-guides/finetuning/ideogram-4-6.md) | yes  | [guide](training-guides/ideogram-4-6.md)   |
+| [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1) (int8 ConvRot) | yes   | yes      | yes, ~11.2GB; 8GB works | no                                                           | yes  | [guide](training-guides/qwen-image-2-1.md) |
+| Z-Image Turbo                                                               | yes   | yes      | yes, ~13.4GB            | no                                                           | yes  | [guide](training-guides/z-image.md)        |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) (video, sound)    | yes   | yes      | yes but slowly, ~12.7GB | no                                                           | yes  | [guide](training-guides/minimax-h3.md)     |
+| [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (video, sound)         | yes   | yes      | no, wants 48GB          | no                                                           | yes  | [guide](training-guides/ltx-2-5.md)        |
+| Hosted models (API Nodes)                                                   | no    | yes      | no GPU needed           | no                                                           | no   | n/a                                        |
 
 Those are training peaks at 512px, except Ideogram 4.6 at 704px, which keeps the blocks a card
 cannot hold in system RAM and so trains in 4.0GB on a 6GB card. Training is cheaper than
@@ -340,8 +340,14 @@ Z-Image got worse after 1,000, so keep the checkpoints. the
 
 the **Train LoKr** node sits right below Train LoRA & trains a LyCORIS LoKr instead: same dataset,
 same run controls, same `models/loras/` output, with **Factor** in place of rank. reach for it when a
-LoRA at a sensible rank still isn't holding the face. [LoKr guides](training-guides/lokr/README.md) ·
-[TRAINING.md](TRAINING.md#lokr)
+LoRA at a sensible rank still isn't holding the face.
+
+- **all 9 models**, image & video, with factor 8 & learning rate 5e-5 by default (Krea 2 RAW: 1e-4 for 2,000 steps).
+- **same speed as a LoRA:** the Kronecker product runs in bf16 while both factors stay fp32.
+- **loads anywhere a LyCORIS file does:** ComfyUI's stock LoRA loader patches every layer on all 9, & SwarmUI runs ComfyUI.
+- **on Kara**, LoKr beat a rank-16 LoRA on MOSS-Image & Qwen-Image 2.1, & on Krea 2 at 2,000 steps. the per-model pages have every number.
+
+[LoKr guides](training-guides/lokr/README.md) · [TRAINING.md](TRAINING.md#lokr)
 
 Already installed with `--extra all`? The trainer is ready. Otherwise
 `./webui.sh --install --extra training`.
@@ -387,19 +393,6 @@ measured numbers, renders and licence:
 
 Start with the [fine-tuning overview](training-guides/finetuning/README.md). [TRAINING.md](TRAINING.md#full-fine-tune)
 covers the memory recipe, checkpoints and every setting.
-
-## Omnichar Cloud
-
-![A finished Ideogram 4.6 LoRA run in Omnichar Cloud: 100 steps in 12 minutes on an A100, final loss 0.756, 65 credits, with the raw and smoothed loss curve by step and the GPU resources](https://raw.githubusercontent.com/omnichar/OmniChar/main/screenshots/cloud-training.webp)
-
-no GPU? [Omnichar Cloud](https://cloud.omnichar.org) runs the same stuff in your browser:
-
-- **Train without a GPU:** up to 4 base models at once, auto-captioning, priced before you start.
-- **LoRA tests:** try a finished LoRA on your own prompts before you download it.
-- **Character sheets** from your `.char`.
-- **MCP server:** drive your characters from Claude & other agents. [setup](https://www.omnichar.org/mcp)
-
-the local app needs none of it, no account & no login.
 
 ## Generate
 

@@ -446,8 +446,7 @@ A LoKr is a [LyCORIS](https://github.com/KohakuBlueleaf/LyCORIS) adapter: each l
 Kronecker product of two small matrices, `kron(w1, w2)`, instead of a LoRA's two thin ones. For a
 3072x3072 layer at factor 8 it trains an 8x8 block and a 384x384 block, 147,520 weights, about what
 a rank-24 LoRA holds on that layer. LyCORIS recommends it when a LoRA does not learn a subject well
-enough. [Fizgig](https://github.com/shootthesound/Fizgig) ships it with factor 8 and learning rate
-5e-5, and those are the defaults here. One page per model:
+enough. It starts at factor 8 and learning rate 5e-5 here. One page per model:
 [training-guides/lokr/](training-guides/lokr/README.md).
 
 Add **Train LoKr** from the Add node menu's Training section, directly below Train LoRA. It is the
@@ -474,8 +473,7 @@ Ideogram 4.6, Qwen-Image 2.1), and face detail share and EMA (Ideogram 4.6, Qwen
   low-rank, plus `alpha`) under the same key prefix as that model's LoRA export, so it loads in the
   same loader slot. The scale is folded into the weights, so every loader applies the same strength.
   The metadata carries `ss_network_module=lycoris.kohya`, the factor and the rank.
-- **Cost.** Fizgig puts it at about 20% more time per step than a LoRA. Ours trains at a LoRA's
-  speed (Qwen-Image 2.1: 2.17 against 2.35 seconds a step; Krea 2: 9.56 against 9.68), because the
+- **Cost.** It trains at a LoRA's speed (Qwen-Image 2.1: 2.17 against 2.35 seconds a step; Krea 2: 9.56 against 9.68), because the
   Kronecker product runs in the activation dtype while the factors stay fp32. Peak VRAM was within
   half a gigabyte of the LoRA's. The file at factor 8 is 2.6 to 3.2 times a rank-16 LoRA (297 to
   621 MB across the image models); the low-rank second factor at rank 16 makes it about 20 MB.

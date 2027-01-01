@@ -53,7 +53,7 @@ def precache(
     from . import dataset as ds
 
     say = on_status or (lambda _text: None)
-    pairs = ds.media_pairs(Path(dataset_dir))
+    pairs = ds.training_items(Path(dataset_dir), ds.MEDIA_SUFFIXES)
     if not pairs:
         raise RuntimeError("The exported dataset is empty.")
 
@@ -126,6 +126,12 @@ def _encode_pixels(
                 skipped.append(path.name)
                 say(f"skipped {exc}")
                 continue
+            except Exception as exc:  # noqa: BLE001 - one bad clip skips its item, not the run
+                if _is_out_of_memory(exc):
+                    raise
+                skipped.append(path.name)
+                say(f"skipped {path.name}: it could not be decoded ({type(exc).__name__})")
+                continue
             # A long precache is otherwise silent for many minutes, so report often enough that it
             # reads as progress rather than a hang.
             if index == 1 or index % 5 == 0 or index == total:
@@ -148,7 +154,7 @@ def _encode_pixels(
         del vae
         _reclaim()
     if skipped:
-        say(f"skipped {len(skipped)} of {total} items as too short: {', '.join(skipped)}")
+        say(f"skipped {len(skipped)} of {total} items: {', '.join(skipped)}")
     say(f"cached {len(out)} latents from {len(kept)} items, video VAE released")
     return out, kept
 
@@ -555,3 +561,7 @@ def _reclaim() -> None:
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+
+def _is_out_of_memory(exc: BaseException) -> bool:
+    return isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError"

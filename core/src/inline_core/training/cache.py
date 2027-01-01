@@ -116,6 +116,10 @@ def _encode(
     bucketed: bool = False,
     on_status: Callable[[str], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, float]:
+    unreadable = ds.unreadable_images(Path(dataset_dir))
+    if unreadable and on_status is not None:
+        names = ", ".join(unreadable)
+        on_status(f"skipped {len(unreadable)} file(s) that could not be opened: {names}")
     if arch == archs.MINIMAX_H3:
         from . import h3
 

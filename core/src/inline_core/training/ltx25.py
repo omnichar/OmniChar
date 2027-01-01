@@ -150,6 +150,11 @@ def _encode_clips(
             except ShortClipError as exc:
                 logger.warning("%s", exc)
                 continue
+            except Exception as exc:  # noqa: BLE001 - one bad clip skips its item, not the run
+                if isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError":
+                    raise
+                say(f"skipped {triple.target.name}: it could not be decoded ({type(exc).__name__})")
+                continue
             with torch.no_grad():
                 latent = encoder(pixels)
                 if ref_pixels is not None:

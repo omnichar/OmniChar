@@ -157,7 +157,9 @@ def test_a_clip_dataset_on_a_stills_arch_says_so_before_the_encoders_load(tmp_pa
     ds.check_usable(str(tmp_path), "ltx-2-5")
 
     # One image alongside is enough for a stills arch; the clips are simply skipped.
-    (tmp_path / "0000.png").write_bytes(b"")
+    from PIL import Image
+
+    Image.new("RGB", (8, 8)).save(tmp_path / "0000.png")
     ds.check_usable(str(tmp_path), "flux1")
 
 
@@ -166,3 +168,55 @@ def test_an_empty_dataset_folder_is_named(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="no images or clips"):
         ds.check_usable(str(tmp_path), "flux1")
+
+
+def test_an_unreadable_image_is_skipped_not_fatal(dataset) -> None:
+    """One truncated or empty file used to crash the whole run after the encoders loaded."""
+    good = (dataset / "0000.png").read_bytes()
+    (dataset / "0003.jpg").write_bytes(good[: len(good) // 2])
+    (dataset / "0003.txt").write_text("truncated", encoding="utf-8")
+    (dataset / "0004.png").write_bytes(b"")
+
+    ds.check_usable(str(dataset), archs.Z_IMAGE)
+    assert ds.unreadable_images(dataset) == ["0003.jpg", "0004.png"]
+    components = _Components()
+    items = ds.precache(str(dataset), components, archs.Z_IMAGE, "cpu", torch.float32, 32)
+    assert len(items) == 3
+    assert "truncated" not in components.captions
+
+
+def test_a_dataset_of_only_unreadable_images_says_so_before_the_encoders_load(tmp_path) -> None:
+    (tmp_path / "0000.png").write_bytes(b"not an image")
+    with pytest.raises(RuntimeError, match="could be opened"):
+        ds.check_usable(str(tmp_path), archs.Z_IMAGE)
+
+
+def test_a_reference_is_not_trained_as_an_item_on_a_stills_arch(dataset) -> None:
+    """The export writes `NNNN.ref.png` whenever an item has one; a caption-mode arch trained it
+    as an extra uncaptioned item."""
+    from PIL import Image
+
+    Image.new("RGB", (64, 64), (200, 0, 0)).save(ds.reference_path_for(dataset / "0000.png"))
+    components = _Components()
+    items = ds.precache(str(dataset), components, archs.Z_IMAGE, "cpu", torch.float32, 32)
+    assert len(items) == 3
+    assert components.captions == ["caption 0", "caption 1", "caption 2"]
+
+
+def test_an_edit_pair_keeps_its_reference_and_drops_a_broken_one(dataset) -> None:
+    from PIL import Image
+
+    Image.new("RGB", (64, 64)).save(ds.reference_path_for(dataset / "0000.png"))
+    ds.reference_path_for(dataset / "0001.png").write_bytes(b"")
+    triples = ds.image_triples(dataset)
+    assert [t.target.name for t in triples] == ["0000.png", "0002.png"]
+    assert triples[0].reference is not None and triples[0].reference.name == "0000.ref.png"
+
+
+def test_the_cache_key_still_sees_a_reference(dataset) -> None:
+    """Training skips references, but an edited one must still bust the encode cache."""
+    from inline_core.training import precache_store as store
+
+    before = store.fingerprint(str(dataset), archs.QWEN21, {})
+    ds.reference_path_for(dataset / "0000.png").write_bytes(b"changed")
+    assert store.fingerprint(str(dataset), archs.QWEN21, {}) != before

@@ -10,6 +10,7 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("peft")
 pytest.importorskip("diffusers")
+Image = pytest.importorskip("PIL.Image")
 
 from inline_core.training import arch as archs  # noqa: E402
 from inline_core.training import qwenimage21  # noqa: E402
@@ -102,7 +103,7 @@ def test_peft_attaches_to_every_targeted_block_linear() -> None:
 
 
 def test_edit_mode_refuses_a_target_without_its_before_image(tmp_path: Path) -> None:
-    (tmp_path / "0001.png").write_bytes(b"")
+    Image.new("RGB", (8, 8)).save(tmp_path / "0001.png")
     with pytest.raises(RuntimeError, match="before image"):
         qwenimage21.precache(
             str(tmp_path), str(tmp_path), "cpu", torch.float32, 512, False, False,

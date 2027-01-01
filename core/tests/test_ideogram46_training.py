@@ -9,6 +9,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("peft")
+Image = pytest.importorskip("PIL.Image")
 
 from ideogram46_fixtures import TINY, tiny_model  # noqa: E402
 
@@ -88,7 +89,7 @@ def test_peft_attaches_to_every_targeted_block_linear() -> None:
 
 def test_edit_pairs_are_found_beside_their_targets(tmp_path: Path) -> None:
     for name in ("0001.png", "0001.ref.png", "0002.jpg", "0003_reference.png", "0003.png"):
-        (tmp_path / name).write_bytes(b"")
+        Image.new("RGB", (8, 8)).save(tmp_path / name)
     (tmp_path / "0001.txt").write_text("make it night")
     triples = {t.target.name: t for t in ds.image_triples(tmp_path)}
     assert set(triples) == {"0001.png", "0002.jpg", "0003.png"}
@@ -99,7 +100,7 @@ def test_edit_pairs_are_found_beside_their_targets(tmp_path: Path) -> None:
 
 
 def test_edit_mode_refuses_a_target_without_its_before_image(tmp_path: Path) -> None:
-    (tmp_path / "0001.png").write_bytes(b"")
+    Image.new("RGB", (8, 8)).save(tmp_path / "0001.png")
     with pytest.raises(RuntimeError, match="before image"):
         ideogram46.precache(
             str(tmp_path), str(tmp_path), "cpu", torch.float32, 512, False, False,

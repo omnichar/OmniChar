@@ -10,6 +10,7 @@ generation path never produces, so each arch reuses its own pipeline's encoder, 
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 #: Only the video archs pass these to ``_pairs``. An image arch handed a clip would reach PIL and
 #: raise, so the default stays images and each caller opts in.
 _VIDEO_SUFFIXES = (".mp4", ".mov", ".webm", ".mkv", ".avi")
+MEDIA_SUFFIXES = _IMAGE_SUFFIXES + _VIDEO_SUFFIXES
 
 
 def is_video(path: Path) -> bool:
@@ -100,11 +102,52 @@ def media_triples(root: Path) -> list[MediaTriple]:
 
 def image_triples(root: Path) -> list[MediaTriple]:
     """Every still with the still it was edited from, where one sits beside it."""
+    out: list[MediaTriple] = []
+    for media, caption in training_items(root, _IMAGE_SUFFIXES):
+        reference = _reference_for(media, _IMAGE_SUFFIXES)
+        # A pair is only usable whole: an unreadable before would crash the encode mid-run.
+        if reference is not None and not is_readable_image(reference):
+            continue
+        out.append(MediaTriple(media, caption, reference))
+    return out
+
+
+def training_items(
+    root: Path, suffixes: tuple[str, ...] = _IMAGE_SUFFIXES
+) -> list[tuple[Path, str]]:
+    """The files a run trains on; kept apart from ``_pairs``, which the cache key reads."""
     return [
-        MediaTriple(media, caption, _reference_for(media, _IMAGE_SUFFIXES))
-        for media, caption in _pairs(root, _IMAGE_SUFFIXES)
-        if not _is_reference(media)
+        (media, caption)
+        for media, caption in _pairs(root, suffixes)
+        if not _is_reference(media) and (is_video(media) or is_readable_image(media))
     ]
+
+
+def unreadable_images(root: Path) -> list[str]:
+    """Names of the stills, references included, that will not decode and so will be skipped."""
+    return [
+        media.name
+        for media, _caption in _pairs(root, _IMAGE_SUFFIXES)
+        if not is_readable_image(media)
+    ]
+
+
+def is_readable_image(path: Path) -> bool:
+    stat = path.stat()
+    return _decodes(str(path), stat.st_mtime_ns, stat.st_size)
+
+
+@functools.lru_cache(maxsize=4096)
+def _decodes(path: str, _mtime_ns: int, _size: int) -> bool:
+    """Full decode, not ``verify``: a truncated JPEG passes the header check and fails at load."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as image:
+            image.load()
+    except Exception:  # noqa: BLE001 - every decoder failure means the same thing here: skip it
+        return False
+    return True
 
 
 def _is_reference(media: Path) -> bool:
@@ -176,10 +219,16 @@ def check_usable(dataset_dir: str, arch: str) -> None:
     root = Path(dataset_dir)
     if not root.is_dir():
         raise RuntimeError(f"The dataset folder {dataset_dir} does not exist.")
-    images = len(_pairs(root, _IMAGE_SUFFIXES))
-    clips = len(_pairs(root, _VIDEO_SUFFIXES))
+    images = len(training_items(root, _IMAGE_SUFFIXES))
+    clips = len(training_items(root, _VIDEO_SUFFIXES))
     if images or (clips and archs.get(arch).clip is not None):
         return
+    unreadable = unreadable_images(root)
+    if unreadable:
+        raise RuntimeError(
+            f"None of the images in this dataset could be opened ({len(unreadable)} unreadable, "
+            f"e.g. {unreadable[0]}). Re-export them as PNG or JPEG and upload them again."
+        )
     if clips:
         raise RuntimeError(
             f"This dataset holds {clips} video clip{'s' if clips != 1 else ''} and no images, but "
@@ -206,7 +255,7 @@ def precache(
     and a subtly wrong latent degrades a LoRA without ever raising."""
     import torch
 
-    pairs = _pairs(Path(dataset_dir))
+    pairs = training_items(Path(dataset_dir))
     if not pairs:
         raise RuntimeError("The exported dataset is empty.")
 
